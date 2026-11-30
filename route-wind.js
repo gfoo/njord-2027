@@ -132,12 +132,21 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
   const aroundBoat = Array.from({ length: 16 }, () => ROUTE_WIND_BANDS_KN.map(() => 0).concat(0));
   // The share of the time the wind blows from each degree off the bow, with enough wind to sail.
   const offBow = new Array(90).fill(0);
+  // The same by whole knot of wind, and the points of sail by knot, as tools/wind_stats.py counts them.
+  const bins = () => new Array(SPEED_BINS).fill(0);
+  const bySpeed = { close: bins(), reach: bins(), run: bins(), offBow: Array.from({ length: 90 }, bins) };
+  const closeByYear = Object.fromEntries(years.map(year => [year, bins()]));
   jobs.forEach(({ year, point }, index) => {
     const hours = results[index];
     const share = point.weight / hours.length;
     for (const [speed, direction] of hours) {
       const angle = Math.abs((direction - point.course + 540) % 360 - 180);
-      const kind = speed < t.lightKn ? 'light' : angle < t.closeHauledDeg ? 'close' : angle < t.runningDeg ? 'reach' : 'run';
+      const sail = angle < t.closeHauledDeg ? 'close' : angle < t.runningDeg ? 'reach' : 'run';
+      const kind = speed < t.lightKn ? 'light' : sail;
+      const knots = Math.min(SPEED_BINS - 1, Math.floor(speed));
+      bySpeed[sail][knots] += share;
+      if (sail === 'close') closeByYear[year][knots] += share;
+      if (angle < 90) bySpeed.offBow[Math.floor(angle)][knots] += share;
       for (const counts of [totals, byYear[year]]) {
         counts[kind] += share;
         counts.all += share;
@@ -157,5 +166,12 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
     aroundBoat: aroundBoat.map(sector => sector.map(value => value / totals.all)),
     offBow: offBow.map(value => value / totals.all),
     byYear: Object.fromEntries(years.map(year => [year, shares(byYear[year])])),
+    bySpeed: {
+      close: bySpeed.close.map(value => value / totals.all),
+      reach: bySpeed.reach.map(value => value / totals.all),
+      run: bySpeed.run.map(value => value / totals.all),
+      offBow: bySpeed.offBow.map(knots => knots.map(value => value / totals.all)),
+      closeByYear: Object.fromEntries(years.map(year => [year, closeByYear[year].map(value => value / byYear[year].all)])),
+    },
   };
 }

@@ -11,6 +11,24 @@ const SETTING_ROWS = { speed: 'Vitesse moyenne (nd)', pointing: 'Angle de remont
 // has no such row, and gains it when the map writes its next version.
 const DEFAULT_DEPARTURE_HOUR = 8;
 const DEPARTURE_NOTE = "L'heure de départ de chaque étape, le jour prévu : la frise sous la carte en part.";
+// The boat under engine and when it runs: trial values for a Hallberg-Rassy 352 of the 1980s (the
+// yard's 240 L of diesel; 4 to 5 L/h at 6.5 to 7 kn in brokers' listings), until the owner gives his.
+// An earlier file has none of these rows, and gains them when the map writes its next version.
+const UPWIND_CHOICES = ['bords', 'moteur'];
+const ENGINE_ROWS = [
+  ['motorKn', 'Moteur sous (nd de vent)', 8, 'Sous ce vent, le bateau fait route au moteur. Un nombre entier de nœuds, de 0 à 15.'],
+  ['upwind', 'Au près', 'bords', "Quand le vent vient de plus près que l'angle de remontée : « bords » (il tire des bords) ou « moteur »."],
+  ['motorSpeedKn', 'Vitesse au moteur (nd)', 6, ''],
+  ['litresPerHour', 'Consommation au moteur (L/h)', 4, ''],
+  ['tankL', 'Réservoir de gasoil (L)', 240, ''],
+  ['reservePct', 'Réserve de gasoil (%)', 20, 'Ce qui reste au fond du réservoir : le plein se refait avant.'],
+];
+const BOAT_DEFAULTS = Object.fromEntries(ENGINE_ROWS.map(([key, , value]) => [key, value]));
+const DAY_LEGS_ROW = 'Étapes naviguées de jour';
+const DAY_LEGS_NOTE = 'Numéros séparés par des virgules ; les autres étapes sont naviguées jour et nuit.';
+// The wind by whole knot, 0 to 14 then 15 and more, which lets the engine's threshold move.
+const SPEED_BINS = 16;
+const BY_SPEED_COLUMNS = ['Par force (nd)', 'Près par année et par force'];
 // The points of vigilance: what to watch at a place of a leg, typed by hand, every cell of them.
 const WATCH_SHEET = 'Points';
 const WATCH_COLUMNS = ['Étape', 'Position', 'Type', 'Niveau', 'Titre', 'Note', 'Source', 'À revérifier'];
@@ -61,11 +79,29 @@ function isoDay(value) {
   throw new Error(`« ${value ?? ''} » n'est pas une date`);
 }
 
+// The shares by whole knot of wind, as tools/routes_file.py lists them: close-hauled, reaching and
+// running by knot, then each degree off the bow (0 to 89) by knot. A file written before has none.
+function bySpeedFrom(numbers, closeByYear) {
+  if (numbers.length !== SPEED_BINS * 93 || numbers.some(Number.isNaN)) return null;
+  const run = k => numbers.slice(k * SPEED_BINS, (k + 1) * SPEED_BINS);
+  return {
+    close: run(0),
+    reach: run(1),
+    run: run(2),
+    offBow: Array.from({ length: 90 }, (_, degree) => run(3 + degree)),
+    // Rebuilt from years and numbers only, like « Par année ».
+    closeByYear: Object.fromEntries(Object.entries(JSON.parse(closeByYear || '{}'))
+      .filter(([year, list]) => /^\d{4}$/.test(year) && Array.isArray(list) && list.length === SPEED_BINS)
+      .map(([year, list]) => [year, list.map(Number)])),
+  };
+}
+
 function windStatsFrom(detail, shares) {
   const numbers = text => String(text ?? '').split(';').filter(part => part.trim()).map(Number);
   const rose = numbers(detail['Rose vue du bateau']);
   const bands = rose.length / 16;
   return {
+    bySpeed: bySpeedFrom(numbers(detail[BY_SPEED_COLUMNS[0]]), detail[BY_SPEED_COLUMNS[1]]),
     fingerprint: detail['Calculé pour'],
     points: String(detail['Points (lat, lon, cap)'] ?? '').split(';').filter(part => part.trim())
       .map(point => point.split(',').map(Number)),
@@ -178,6 +214,26 @@ async function readRoutesFile(buffer) {
     route.stats = { ...windStatsFrom(values, shares.get(key).values), rows: { wind: shares.get(key).cells, detail: cells } };
   }
 
+  const boat = { ...BOAT_DEFAULTS };
+  for (const [key, label] of ENGINE_ROWS) {
+    const value = settings[label];
+    if (value == null || value === '') continue;
+    if (key === 'upwind') {
+      try {
+        boat.upwind = watchChoice(value, label, UPWIND_CHOICES, BOAT_DEFAULTS.upwind);
+      } catch (error) {
+        errors.push(`Réglages, ${error.message}`);
+      }
+    } else if (Number.isFinite(Number(value)) && Number(value) >= 0) {
+      boat[key] = Number(value);
+    } else {
+      errors.push(`Réglages, « ${label} » : « ${value} » n'est pas un nombre`);
+    }
+  }
+  if (errors.length) throw new Error(errors.join(' ; '));
+  const dayLegs = String(settings[DAY_LEGS_ROW] ?? '').split(/[,;]/).map(part => part.trim()).filter(Boolean)
+    .map(part => (/^\d+$/.test(part) ? part.padStart(2, '0') : part));
+
   const name = String(settings['Fichier'] ?? '');
   return {
     book,
@@ -192,6 +248,8 @@ async function readRoutesFile(buffer) {
     pointing: Number(settings[SETTING_ROWS.pointing]) || 45,
     departure: settings[SETTING_ROWS.departure] == null || settings[SETTING_ROWS.departure] === ''
       ? DEFAULT_DEPARTURE_HOUR : Number(settings[SETTING_ROWS.departure]),
+    boat,
+    dayLegs,
     wind: {
       source: settings['Vent : source'],
       years,
@@ -241,14 +299,19 @@ function windRows(file, route, styles) {
       stats.points.map(point => point.join(', ')).join('; '),
       stats.aroundBoat.flat().map(precise).join(';'),
       stats.offBow.map(precise).join(';'),
-      JSON.stringify(stats.byYear)], styles.detail),
+      JSON.stringify(stats.byYear),
+      ...(stats.bySpeed ? [
+        [...stats.bySpeed.close, ...stats.bySpeed.reach, ...stats.bySpeed.run, ...stats.bySpeed.offBow.flat()].map(precise).join(';'),
+        JSON.stringify(stats.bySpeed.closeByYear),
+      ] : [])], styles.detail),
   };
 }
 
 // The next version: the file as it was, its routes, their wind, its points of vigilance and the
 // settings replaced. routes: { leg, name, mode, passages, path, nm, stats } in the legs' order, auto
-// before manual; watch: { leg, at, type, level, title, note, source, recheck } in the legs' order.
-async function writeRoutesFile(file, { routes, speed, pointing, departure, watch }) {
+// before manual; watch: { leg, at, type, level, title, note, source, recheck } in the legs' order;
+// boat: as BOAT_DEFAULTS; dayLegs: the numbers of the legs sailed by day only.
+async function writeRoutesFile(file, { routes, speed, pointing, departure, watch, boat, dayLegs }) {
   // A copy of the parts: the file stays as it was read if anything below fails.
   const book = { ...file.book, files: new Map(file.book.files), sheets: new Map(file.book.sheets) };
   const name = routesFileName(file.version + 1);
@@ -263,7 +326,10 @@ async function writeRoutesFile(file, { routes, speed, pointing, departure, watch
       .map((value, i) => ({ value, style: i === 3 && route.name === ROUTE_NAMES.manual ? typed : styles.routes[i] })))]);
   const sailed = routes.filter(route => route.stats).map(route => route.stats.rows ?? windRows(file, route, styles));
   writeSheet(book, 'Vent', [wind[0], ...sailed.map(rows => rows.wind)]);
-  writeSheet(book, 'Vent détail', [detail[0], ...sailed.map(rows => rows.detail)]);
+  // A file written before the wind by knot existed gains its columns.
+  const detailHeader = [...detail[0], ...BY_SPEED_COLUMNS.filter(column => !detail[0].some(cell => cell?.value === column))
+    .map(value => ({ value, style: detail[0][0]?.style ?? null }))];
+  writeSheet(book, 'Vent détail', [detailHeader, ...sailed.map(rows => rows.detail)]);
   if (!book.sheets.has(WATCH_SHEET)) addSheet(book, WATCH_SHEET, WATCH_WIDTHS, { 2: WATCH_TYPES, 3: WATCH_LEVELS });
   const [header, plain] = [parcours[0][0]?.style ?? null, styles.routes[0]];
   writeSheet(book, WATCH_SHEET, [WATCH_COLUMNS.map(value => ({ value, style: header })),
@@ -274,16 +340,20 @@ async function writeRoutesFile(file, { routes, speed, pointing, departure, watch
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ` +
     `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const changes = { Fichier: name, 'Généré le': stamp, [SETTING_ROWS.speed]: speed, [SETTING_ROWS.pointing]: pointing,
-    [SETTING_ROWS.departure]: departure };
+    [SETTING_ROWS.departure]: departure, ...Object.fromEntries(ENGINE_ROWS.map(([key, label]) => [label, boat[key]])),
+    [DAY_LEGS_ROW]: dayLegs.join(', ') };
   const settings = readSheet(book, 'Réglages').map(row =>
     (row[0]?.value in changes ? [row[0], { ...row[1], value: changes[row[0].value] }, ...row.slice(2)] : row));
-  // A file written before the departure hour existed gains its row after the pointing angle, styled like it.
-  if (!settings.some(row => row[0]?.value === SETTING_ROWS.departure)) {
-    const at = settings.findIndex(row => row[0]?.value === SETTING_ROWS.pointing);
-    const like = settings[at] ?? [];
-    settings.splice(at < 0 ? settings.length : at + 1, 0, [SETTING_ROWS.departure, departure, DEPARTURE_NOTE]
-      .map((value, i) => ({ value, style: like[i]?.style ?? null })));
-  }
+  // A file written before a row existed gains it after the one it follows, styled like the pointing
+  // angle, typed by hand too.
+  const like = settings.find(row => row[0]?.value === SETTING_ROWS.pointing) ?? [];
+  [[SETTING_ROWS.pointing], [SETTING_ROWS.departure, departure, DEPARTURE_NOTE],
+    ...ENGINE_ROWS.map(([key, label, , note]) => [label, boat[key], note]), [DAY_LEGS_ROW, dayLegs.join(', '), DAY_LEGS_NOTE]]
+    .forEach((row, i, rows) => {
+      if (!i || settings.some(one => one[0]?.value === row[0])) return;
+      const at = settings.findIndex(one => one[0]?.value === rows[i - 1][0]);
+      settings.splice(at < 0 ? settings.length : at + 1, 0, row.map((value, k) => ({ value, style: like[k]?.style ?? null })));
+    });
   writeSheet(book, 'Réglages', settings);
   return { name, bytes: await saveXlsx(book) };
 }

@@ -16,6 +16,8 @@
   <script src="depth-grid.js"></script>
   <script src="route-wind.js"></script>
   <script src="route-currents.js"></script>
+  <script src="boat.js"></script>
+  <script src="reach.js"></script>
   <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"
           integrity="sha384-oiKvfHOCwLd5BVeyS4Zc1WW9KNRFXyXCkijYVrNbvw6BzoPFC+HiHzZi8FlRAvQ3" crossorigin="anonymous"></script>
   <style>
@@ -77,6 +79,14 @@
     .tl-key.wait::before { height: 7px; }
     .tl-sea.upper, .tl-late.upper { top: 25px; height: 5px; }
     .tl-sea.lower, .tl-late.lower { top: 35px; height: 5px; }
+    /* A leg sailed by day only: its nights stopped, a thin line between its days at sea. */
+    .tl-night { position: absolute; top: 31px; height: 2px; background: var(--route); opacity: 0.55; }
+    .tl-night.manual { background: var(--trial); }
+    .tl-night.upper { top: 27px; height: 1px; }
+    .tl-night.lower { top: 37px; height: 1px; }
+    .tl-key.night::before { height: 2px; opacity: 0.55; }
+    .tl-reach { white-space: nowrap; }
+    .tl-reach input { vertical-align: -2px; }
     .tl-delay { position: absolute; top: 46px; color: var(--trial-land); font-size: 9px; font-weight: 600; white-space: nowrap; pointer-events: none; }
     .tl-cursor { position: absolute; top: 11px; bottom: 0; width: 2px; margin-left: -1px; background: #111; pointer-events: none; }
     .boat-icon svg { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); }
@@ -103,8 +113,11 @@
     .manual-text { color: var(--trial-text); }
     .warning { color: var(--trial-land); }
 
-    .pace { margin: 10px 0 4px; font-size: 12px; }
-    .pace input { width: 52px; }
+    .pace { margin: 10px 0 4px; padding: 6px 8px; border-left: 3px solid var(--line); background: #f7f9fb; font-size: 12px; }
+    .pace > div { margin: 2px 0; }
+    .pace b { color: var(--route); }
+    .pace input { box-sizing: border-box; width: 50px; }
+    .side .navigation select { font-size: 12px; }
     .why { margin-left: 4px; width: 16px; height: 16px; padding: 0; border: 1px solid var(--route); border-radius: 50%; background: #fff; color: var(--route); font-size: 10px; line-height: 14px; cursor: pointer; vertical-align: 1px; }
     .rose-tip, .why-tip { position: fixed; z-index: 2000; max-width: 230px; padding: 6px 9px; border-radius: 4px; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35); font-size: 12px; line-height: 1.45; pointer-events: none; }
     .why-tip { max-width: 300px; }
@@ -125,6 +138,8 @@
     .figures-table tr + tr td { border-top: 1px solid #eee; }
     .figures-table .group th { padding-top: 10px; text-align: left; }
     .voyage-table th { font-weight: 600; vertical-align: bottom; }
+    /* Eight columns in the panel's width. */
+    .voyage-table th, .voyage-table td { padding: 3px 4px; }
     .voyage-table td:nth-child(2), .voyage-table th:nth-child(2) { text-align: left; }
     .voyage-table tbody tr { cursor: pointer; }
     .voyage-table tbody tr:hover, .voyage-table tbody tr:focus { background: #eef3f9; outline: none; }
@@ -132,6 +147,8 @@
     .voyage-table .total td { border-top: 2px solid var(--line); font-weight: 600; }
     .voyage-table .late { color: var(--trial-land); }
     .voyage-table td:nth-child(n+3) { white-space: nowrap; }
+    /* Two figures in a cell: each kept whole, a line break allowed between them. */
+    .voyage-table td.pair { white-space: normal; }
 
     .wind-block .roses { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
     .wind-block .roses h4 { margin: 4px 0 0; font-size: 13px; text-align: center; }
@@ -231,7 +248,7 @@
     <div class="map-column">
       <div id="map"></div>
       <div class="timeline" hidden>
-        <div class="tl-head"><span class="tl-status"></span><span class="tl-note"></span></div>
+        <div class="tl-head"><span class="tl-status"></span><span class="tl-reach"><label><input type="checkbox" class="reach-toggle"> rayon d'une journée</label><button type="button" class="why" data-why="reach" aria-label="Explication">?</button></span><span class="tl-note"></span></div>
         <div class="tl-track" tabindex="0" aria-label="Frise du voyage : glisser, molette ou flèches pour changer de date"></div>
       </div>
     </div>
@@ -452,6 +469,9 @@
     let pointingDeg = 45;
     // The hour each leg leaves on its planned day, in UTC: a setting of the routes file.
     let departureHour = DEFAULT_DEPARTURE_HOUR;
+    // The boat under engine (routes-file.js, BOAT_DEFAULTS), and the legs sailed by day only.
+    let boat = { ...BOAT_DEFAULTS };
+    let dayLegs = new Set();
     let allBounds = null;
 
     const legRoutes = new Map();
@@ -500,7 +520,8 @@
       ({ at: [at.lat, at.lng], type, level, title, note, source, recheck });
 
     // A file read, or the state the browser kept of one, replaces what the map shows.
-    function useFile(parsed, bytes, { origin, manual = manualOf(parsed), watch = watchOf(parsed), speed = parsed.speed, pointing = parsed.pointing, departure = parsed.departure, changed = false }) {
+    function useFile(parsed, bytes, { origin, manual = manualOf(parsed), watch = watchOf(parsed), speed = parsed.speed, pointing = parsed.pointing,
+      departure = parsed.departure, boat: engine = parsed.boat, dayLegs: byDay = parsed.dayLegs, changed = false }) {
       stopEditing();
       closeWatch();
       watchPoints.clear();
@@ -519,6 +540,8 @@
       trialSpeed = speed;
       pointingDeg = pointing;
       departureHour = departure ?? DEFAULT_DEPARTURE_HOUR;
+      boat = { ...BOAT_DEFAULTS, ...engine };
+      dayLegs = new Set(byDay);
       for (const route of parsed.routes) {
         if (route.name === ROUTE_NAMES.manual && route.stats) manualWinds.set(route.stats.fingerprint, { stats: route.stats });
       }
@@ -548,6 +571,8 @@
         speed: trialSpeed,
         pointing: pointingDeg,
         departure: departureHour,
+        boat,
+        dayLegs: [...dayLegs],
         manual: Object.fromEntries([...trials].map(([key, trial]) =>
           [key, { mode: trial.mode, passages: trial.points.map(({ lat, lng }) => [lat, lng]) }])),
         watch: Object.fromEntries([...watchPoints].map(([key, list]) => [key, list.map(plainPoint)])),
@@ -635,7 +660,8 @@
       closeWatch();
       try {
         const watch = file.legs.flatMap(leg => (watchPoints.get(leg['Étape']) ?? []).map(point => ({ leg: leg['Étape'], ...plainPoint(point) })));
-        const { name, bytes } = await writeRoutesFile(file, { routes: routesToSave(), speed: trialSpeed, pointing: pointingDeg, departure: departureHour, watch });
+        const { name, bytes } = await writeRoutesFile(file, { routes: routesToSave(), speed: trialSpeed, pointing: pointingDeg, departure: departureHour, watch,
+          boat, dayLegs: [...dayLegs].sort() });
         download(name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         useFile(await readRoutesFile(bytes.buffer), bytes.buffer, { origin: 'saved' });
         showMessage(`${name} téléchargé. Déposé dans le dossier NJORD_2027 du Drive, il est repris par le prochain ./update.sh, ` +
@@ -786,52 +812,61 @@
       return list;
     }
 
-    // The distance sailed grows by this factor when the boat tacks whenever the wind blows from
-    // closer to the bow than it points: it then makes good cos(pointing) / cos(angle) of its speed.
-    // Hours of light air count as sailed straight.
-    function tackingFactor(offBow, pointing) {
-      const radians = degrees => degrees * Math.PI / 180;
-      return offBow.reduce((factor, share, degree) => {
-        const off = degree + 0.5;
-        return off < pointing ? factor + share * (Math.cos(radians(off)) / Math.cos(radians(pointing)) - 1) : factor;
-      }, 1);
+    // A route's passage at the file's settings, under sail and under engine (boat.js).
+    const passageOf = one => passage(one, { sailKn: trialSpeed, pointingDeg, boat, computedKn: windStats.thresholds.lightKn });
+    const plannedDeparture = leg => utcDate(leg['Départ prévu']).getTime() + departureHour * HOUR;
+
+    // When a route of a leg leaving at departs arrives: its hours under sail and engine, spread over
+    // its days for a leg sailed by day only. A route whose wind is not computed yet sails straight at
+    // the mean speed, and is rough.
+    function routeTiming(route, one, departs) {
+      const pass = passageOf(one);
+      const hours = pass ? pass.hours : one.nm / trialSpeed;
+      const path = one.manual ? trials.get(legKey(route))?.path : route.path;
+      const placeAt = fraction => (path ? pointAlong(path, fraction) : L.latLng(route.leg['Position embarquement']));
+      const schedule = legSchedule(departs, hours, dayLegs.has(legKey(route)), placeAt);
+      return { pass, hours, path, schedule, rough: !pass };
     }
 
-    const sailedNm = one => one.nm * tackingFactor(one.stats.offBow, pointingDeg);
+    const timedList = route => routeList(route).map(one => ({ ...one, ...routeTiming(route, one, plannedDeparture(route.leg)) }));
+    // The planned days less the time the leg takes: at sea, and for a leg sailed by day its nights stopped.
+    const marginHours = (leg, one) => plannedHours(leg) - (one.schedule.arrives - one.schedule.departs) / HOUR;
+    // Spaces that never break: « 2 j 11 h » stays on one line.
+    const whole = text => text.replace(/ /g, '\u00a0');
+    const litresText = (pass, warn = 'late') =>
+      (pass.litres > usableLitres(boat) ? `<span class="${warn}">${whole(`${Math.round(pass.litres)} L`)}</span>` : whole(`${Math.round(pass.litres)} L`));
 
-    const paceHtml = () =>
-      `<div class="pace">Vitesse moyenne <input type="number" class="speed" min="1" max="15" step="0.5" value="${trialSpeed}"> nd · ` +
-      `remonte au vent jusqu'à <input type="number" class="pointing" min="30" max="70" step="5" value="${pointingDeg}">° du vent · ` +
-      `départ à <input type="number" class="departure" min="0" max="23" step="1" value="${departureHour}"> h UTC</div>`;
+    const field = (key, value, min, max, step) =>
+      `<input type="number" data-boat="${key}" min="${min}" max="${max}" step="${step}" value="${value}">`;
+    const paceHtml = () => `<div class="pace">` +
+      `<div><b>Voile</b> ${field('speed', trialSpeed, 1, 15, 0.5)} nd · remonte au vent jusqu'à ${field('pointing', pointingDeg, 30, 70, 5)}° · ` +
+      `au près : <select data-boat="upwind">${UPWIND_CHOICES.map(choice => `<option value="${choice}"${boat.upwind === choice ? ' selected' : ''}>` +
+        `${choice === 'bords' ? 'tire des bords' : 'au moteur'}</option>`).join('')}</select></div>` +
+      `<div><b>Moteur</b> sous ${field('motorKn', boat.motorKn, 0, 15, 1)} nd de vent, à ${field('motorSpeedKn', boat.motorSpeedKn, 1, 15, 0.5)} nd, ` +
+      `${field('litresPerHour', boat.litresPerHour, 0, 50, 0.5)} L/h${why('boat')}</div>` +
+      `<div><b>Gasoil</b> réservoir ${field('tankL', boat.tankL, 0, 5000, 10)} L, réserve ${field('reservePct', boat.reservePct, 0, 90, 5)} %</div>` +
+      `<div><b>Départ</b> à ${field('departure', departureHour, 0, 23, 1)} h UTC</div></div>`;
 
+    // A value is taken only within its field's range, a whole number where the step is 1.
     function listenPace(box) {
-      box.querySelector('.speed')?.addEventListener('input', event => {
-        const speed = Number(event.target.value);
-        if (speed > 0) {
-          trialSpeed = speed;
-          markModified();
-          updateFigures();
+      box.querySelectorAll('.pace [data-boat]').forEach(input => input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
+        const key = input.dataset.boat;
+        let value = input.value;
+        if (input.tagName !== 'SELECT') {
+          value = Number(input.value);
+          const outside = value < Number(input.min) || value > Number(input.max);
+          if (input.value === '' || outside || (input.step === '1' && !Number.isInteger(value))) return;
         }
-      });
-      box.querySelector('.pointing')?.addEventListener('input', event => {
-        const pointing = Number(event.target.value);
-        if (pointing >= 30 && pointing <= 70) {
-          pointingDeg = pointing;
-          markModified();
-          updateFigures();
-        }
-      });
-      box.querySelector('.departure')?.addEventListener('input', event => {
-        const hour = Number(event.target.value);
-        if (event.target.value !== '' && Number.isInteger(hour) && hour >= 0 && hour <= 23) {
-          departureHour = hour;
-          markModified();
-          updateFigures();
-        }
-      });
+        if (key === 'speed') trialSpeed = value;
+        else if (key === 'pointing') pointingDeg = value;
+        else if (key === 'departure') departureHour = value;
+        else boat = { ...boat, [key]: value };
+        markModified();
+        updateFigures();
+      }));
     }
 
-    // The figures that follow the speed and the pointing angle, redrawn without the fields being typed in.
+    // The figures that follow the settings, redrawn without the fields being typed in.
     function updateFigures() {
       scheduleTimeline();
       if (!shownRoute) {
@@ -847,20 +882,20 @@
 
     function voyageTableHtml() {
       const lines = (list, value) => list.map(one => `<div class="${one.manual ? 'manual-text' : ''}">${value(one)}</div>`).join('');
-      const hours = one => (one.stats ? sailedNm(one) : one.nm) / trialSpeed;
       const rows = [...legRoutes.values()].map(route => {
         const { leg } = route;
-        const list = routeList(route);
-        const known = one => one.stats || one.mode === ROUTE_MODES.straight;
-        const duration = one => (known(one) ? formatHours(hours(one)) : 'vent à calculer');
+        const list = timedList(route);
+        const byDay = dayLegs.has(legKey(route));
+        const duration = one => (one.rough ? 'vent à calculer' : whole(formatHours(one.hours)) +
+          (byDay ? `<span class="small"> · ${whole('de jour')}, ${whole(`${daysSpanned(one.schedule)} j`)}</span>` : ''));
         const atSea = one => {
-          if (!known(one)) return '—';
-          const share = `${Math.round((hours(one) / plannedHours(leg)) * 100)} %`;
-          return hours(one) > plannedHours(leg) ? `<span class="late">${share}</span>` : share;
+          if (one.rough) return '—';
+          const share = `${Math.round((one.hours / plannedHours(leg)) * 100)} %`;
+          return one.hours > plannedHours(leg) ? `<span class="late">${share}</span>` : share;
         };
         const margin = one => {
-          if (!known(one)) return '—';
-          const left = plannedHours(leg) - hours(one);
+          if (one.rough) return '—';
+          const left = marginHours(leg, one);
           return left >= 0 ? `+${formatHours(left)}` : `<span class="late">−${formatHours(left)}</span>`;
         };
         return `<tr data-leg="${escapeHtml(leg['Étape'])}" tabindex="0">` +
@@ -868,20 +903,22 @@
           `<td>${escapeHtml(leg['Zone / itinéraire'])}<div class="small">${escapeHtml(formatDate(leg['Départ prévu'], {}))} → ` +
           `${escapeHtml(formatDate(leg['Arrivée prévue'], {}))}</div></td>` +
           `<td>${lines(list, one => `${Math.round(one.nm)} NM`)}</td>` +
-          `<td>${lines(list, duration)}</td>` +
+          `<td class="pair">${lines(list, duration)}</td>` +
           `<td>${lines(list, atSea)}</td>` +
-          `<td>${lines(list, one => (one.stats ? windPercent(one.stats.shares.close) : '—'))}</td>` +
+          `<td class="pair">${lines(list, one => (one.rough ? '—' : `${whole(formatHours(one.pass.motorHours))} · ${litresText(one.pass)}`))}</td>` +
+          `<td>${lines(list, one => (one.pass?.wind ? windPercent(one.pass.wind.shares.close) : '—'))}</td>` +
           `<td>${lines(list, margin)}</td></tr>`;
       }).join('');
-      const autos = [...legRoutes.values()].map(route => routeList(route)[0]);
-      const totalNm = autos.reduce((sum, one) => sum + one.nm, 0);
-      const totalHours = autos.reduce((sum, one) => sum + hours(one), 0);
+      const autos = [...legRoutes.values()].map(route => timedList(route)[0]);
+      const total = key => autos.reduce((sum, one) => sum + (key === 'nm' ? one.nm : key === 'hours' ? one.hours : one.pass?.[key] ?? 0), 0);
       const totalPlanned = [...legRoutes.values()].reduce((sum, route) => sum + plannedHours(route.leg), 0);
       return `<table class="figures-table voyage-table"><thead><tr><th>Étape</th><th>Trajet</th><th>Distance</th>` +
-        `<th>Durée en tirant des bords${why('tacking')}</th><th>Part de l'étape en mer${why('atSea')}</th><th>Vent de face${why('shares')}</th><th>Marge${why('margin')}</th></tr></thead>` +
+        `<th>Durée en mer${why('tacking')}</th><th>Part de l'étape en mer${why('atSea')}</th><th>Moteur${why('motor')}</th>` +
+        `<th>Vent de face${why('shares')}</th><th>Marge${why('margin')}</th></tr></thead>` +
         `<tbody>${rows}</tbody>` +
-        `<tfoot><tr class="total"><td></td><td>Parcours auto, en tout</td><td>${Math.round(totalNm)} NM</td>` +
-        `<td>${formatHours(totalHours)}</td><td>${Math.round((totalHours / totalPlanned) * 100)} %</td><td></td><td></td></tr></tfoot></table>`;
+        `<tfoot><tr class="total"><td></td><td>Parcours auto, en tout</td><td>${Math.round(total('nm'))} NM</td>` +
+        `<td>${formatHours(total('hours'))}</td><td>${Math.round((total('hours') / totalPlanned) * 100)} %</td>` +
+        `<td>${formatHours(total('motorHours'))} · ${Math.round(total('litres'))} L</td><td></td><td></td></tr></tfoot></table>`;
     }
 
     function listenVoyageRows() {
@@ -930,6 +967,9 @@
         `<div class="small leg-distances">${legDistances(route)}</div>` +
         `<div class="small delay">Retard au départ, pour simuler : <input type="number" class="delay-days" min="0" max="30" ` +
         `step="0.5" value="${delays.get(legKey(route)) ?? 0}"> j${why('delay')}<div class="delay-figures"></div></div>` +
+        `<div class="small navigation">Navigation : <select class="leg-navigation">` +
+        `<option value="continue">jour et nuit</option>` +
+        `<option value="jour"${dayLegs.has(legKey(route)) ? ' selected' : ''}>de jour seulement</option></select>${why('navigation')}</div>` +
         (route.auto.missing ? `<div class="small warning">Parcours auto absent du fichier : tracé en ligne droite, ./update.sh le calcule.</div>` : '') +
         `<div class="trial"></div>` +
         `<div class="watch"></div>` +
@@ -942,6 +982,12 @@
       renderWindBlock(route);
       showLegLinks(route);
       listenDelay(route);
+      side.querySelector('.leg-navigation').addEventListener('change', event => {
+        if (event.target.value === 'jour') dayLegs.add(legKey(route));
+        else dayLegs.delete(legKey(route));
+        markModified();
+        updateFigures();
+      });
       refreshCurrents(route, { retry: true });
       showDelayFigures();
       if (trial) loadCoastMask();
@@ -1096,33 +1142,58 @@
         const share = angle => Math.round(100 * Math.cos(pointingDeg * Math.PI / 180) / Math.cos(angle * Math.PI / 180));
         const examples = [0, 20, 40].filter(angle => angle < pointingDeg).map((angle, i) =>
           `${share(angle)} %${i ? ` à ${angle}°${i === 1 ? " de l'avant" : ''}` : ' de sa vitesse vent droit devant'}`).join(', ');
-        return `Le bateau ne remonte pas plus près que ${pointingDeg}° du vent. Quand le vent vient de plus près de ` +
-          `l'avant, il zigzague et avance moins vite vers son but : ${examples}. Ces heures-là comptent à vitesse ` +
-          `réduite, les autres à la vitesse moyenne. La distance est le chemin parcouru sur l'eau : à la même vitesse, ` +
-          `elle s'allonge comme la durée. Sous ${windStats.thresholds.lightKn} nd de vent, pas d'allure : ces heures ` +
-          `comptent comme route directe. Un parcours en ligne droite (canal) n'a pas de vent calculé : sa durée est en route directe.`;
+        const upwind = boat.upwind === 'moteur'
+          ? `Quand le vent vient de plus près que ${pointingDeg}° de l'avant, il fait route au moteur aussi, droit sur son but.`
+          : `Quand le vent vient de plus près que ${pointingDeg}° de l'avant, il tire des bords et avance moins vite vers ` +
+            `son but : ${examples} ; la distance sur l'eau s'allonge d'autant.`;
+        return `Sous ${boat.motorKn} nd de vent, le bateau fait route au moteur, à ${boat.motorSpeedKn} nd. Au-dessus, il va ` +
+          `à la voile à ${trialSpeed} nd. ${upwind} Chaque mille du parcours compte selon la part du temps où le vent y ` +
+          `souffle ainsi, d'après les archives. Un parcours en ligne droite (canal) se fait au moteur.`;
       },
+      motor: () => `Les heures au moteur : le vent sous ${boat.motorKn} nd` +
+        `${boat.upwind === 'moteur' ? `, et le vent de plus près que ${pointingDeg}° de l'avant` : ''}, à ` +
+        `${boat.motorSpeedKn} nd et ${String(boat.litresPerHour).replace('.', ',')} L/h. En rouge : plus que le réservoir n'en ` +
+        `donne avant sa réserve (${Math.round(usableLitres(boat))} L sur ${boat.tankL} L), le plein est à refaire en route. ` +
+        `Un ordre de grandeur : les archives disent combien de temps le vent manque, pas quand.`,
+      boat: () => `Valeurs d'essai pour un Hallberg-Rassy 352 des années 1980, à remplacer par celles du propriétaire. ` +
+        `Réservoir de 240 L : fiche du chantier. 4 à 5 L/h à 6,5–7 nd au moteur : annonces de courtiers ; 6 nd et 4 L/h ` +
+        `pour un bateau chargé. Moteur sous 8 nd de vent : notre hypothèse pour un croiseur lourd qui tient des dates ` +
+        `(6,7 t lège pour 52,5 m² de voilure au foc, 64 m² au génois : un rapport voilure / déplacement de 15 à 18, ` +
+        `de 14 à 17 avec une tonne de charge ; sous 16, un bateau peine dans le petit temps). Réserve de 20 % : notre choix. ` +
+        `Ces réglages s'enregistrent dans le fichier de parcours.` +
+        ([...legRoutes.values()].flatMap(routeList).some(one => one.stats && !one.stats.bySpeed)
+          ? ` Un parcours dont le vent a été calculé avant ces réglages compte le moteur sous ${windStats.thresholds.lightKn} nd ` +
+            `de vent, quel que soit le réglage : ./update.sh le recalcule.` : ''),
+      navigation: () => `Jour et nuit : le bateau navigue sans s'arrêter, avec des quarts, comme dans une traversée. De jour ` +
+        `seulement : il fait route du lever au coucher du soleil (SunCalc, là où il est chaque matin), et passe la nuit dans ` +
+        `un port ou au mouillage que la carte ne choisit pas. Valeurs d'essai : les traversées jour et nuit, le cabotage ` +
+        `de jour (étapes 09 à 12 et 14), à confirmer par le propriétaire. Réglage enregistré dans le fichier de parcours.`,
+      reach: () => `La mer que le voilier atteint en une journée depuis là où il est, par le plus court chemin en mer ` +
+        `(les côtes de la carte, à un mille près), à ${trialSpeed} nd : 24 h pour une étape naviguée jour et nuit, du lever ` +
+        `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été. Pour chercher un abri ou ` +
+        `une escale : la carte n'en place aucun.`,
       shares: () => {
         const t = windStats.thresholds;
         return `Vent de face : à moins de ${t.closeHauledDeg}° de l'avant ; de côté : jusqu'à ${t.runningDeg}° ; de ` +
-          `l'arrière : au-delà. Sous ${t.lightKn} nd, trop peu de vent pour une allure : ces heures font la ligne « Trop peu de vent ». ` +
-          `Force 6 : ${t.strongKn} nd et plus ; force 7 : ${t.galeKn} nd et plus.`;
+          `l'arrière : au-delà. Sous ${boat.motorKn} nd (réglage du moteur), trop peu de vent pour une allure : le bateau ` +
+          `fait route au moteur. Force 6 : ${t.strongKn} nd et plus ; force 7 : ${t.galeKn} nd et plus.`;
       },
       years: () => `La part de vent de face de l'année la plus facile et de la plus dure, de ${windStats.years[0]} ` +
         `à ${windStats.years[1]}.`,
-      atSea: () => `La durée en tirant des bords, en naviguant jour et nuit à la vitesse moyenne, rapportée aux jours ` +
-        `que le tableur prévoit pour l'étape, dates de départ et d'arrivée comprises. Le reste est à terre ou au mouillage : ` +
-        `escales, visites, attente de la météo. Faible, l'étape laisse du temps ; au-delà de 100 %, elle ne tient pas dans ` +
-        `ses dates. Le total rapporte le temps en mer des parcours auto aux jours de toutes les étapes.`,
-      margin: () => `Les jours que le tableur prévoit pour l'étape, dates de départ et d'arrivée comprises, moins la durée ` +
-        `en tirant des bords à la vitesse moyenne.`,
+      atSea: () => `La durée en mer, à la voile et au moteur, rapportée aux jours que le tableur prévoit pour l'étape, ` +
+        `dates de départ et d'arrivée comprises. Le reste est à terre ou au mouillage : escales, visites, attente de la ` +
+        `météo, et les nuits d'une étape naviguée de jour. Faible, l'étape laisse du temps ; au-delà de 100 %, elle ne ` +
+        `tient pas dans ses dates. Le total rapporte le temps en mer des parcours auto aux jours de toutes les étapes.`,
+      margin: () => `Les jours que le tableur prévoit pour l'étape, dates de départ et d'arrivée comprises, moins le temps ` +
+        `qu'elle prend : la durée en mer, et pour une étape naviguée de jour ses nuits à l'arrêt, en partant le jour ` +
+        `prévu à ${departureHour} h UTC.`,
       timeline: () => `Chaque étape part le jour prévu à ${departureHour} h UTC (réglage « départ à »), plus tard si on lui ` +
-        `donne un retard ou si l'étape d'avant n'est pas arrivée, et navigue à ${trialSpeed} nd en tirant des bords comme ` +
-        `dans le tableau du voyage. Le cadre : les dates de l'étape au tableur et ses jours prévus ; la barre : le temps ` +
-        `en mer, écrit à sa fin quand le cadre a la place. Une étape qui a un parcours manuel a deux barres, l'auto ` +
-        `au-dessus et le manuel en dessous ; le voilier et les étapes suivantes suivent le manuel. Hachurée, l'attente ` +
-        `d'un départ retardé : la barre commence d'autant plus tard dans son cadre. Une barre est pâle tant ` +
-        `que le vent de son parcours n'est pas calculé (route directe) ; ` +
+        `donne un retard ou si l'étape d'avant n'est pas arrivée, et navigue à la voile et au moteur comme dans le tableau ` +
+        `du voyage. Le cadre : les dates de l'étape au tableur et ses jours prévus ; la barre : le temps en mer, écrit à sa ` +
+        `fin quand le cadre a la place. Une étape naviguée de jour seulement s'arrête la nuit : un trait fin entre ses ` +
+        `journées. Une étape qui a un parcours manuel a deux barres, l'auto au-dessus et le manuel en dessous ; le voilier ` +
+        `et les étapes suivantes suivent le manuel. Hachurée, l'attente d'un départ retardé : la barre commence d'autant ` +
+        `plus tard dans son cadre. Une barre est pâle tant que le vent de son parcours n'est pas calculé (route directe) ; ` +
         `en rouge : une arrivée après la date prévue, la relève d'équipage menacée. C'est le plan, pas une prévision. ` +
         `Jour ou nuit à l'arrivée : lever et coucher du soleil au port, calculés par SunCalc.`,
       delay: () => `Des jours de retard au départ de l'étape, pour voir ce que la suite absorbe : chaque étape attend ` +
@@ -1171,38 +1242,46 @@
         (entry.pause ? ` · pause imposée par le quota Open-Meteo, reprise dans ${entry.pause} s` : ''));
     }
 
-    function closeHauledRange(stats) {
-      const byYear = Object.entries(stats.byYear).map(([year, shares]) => ({ year, close: shares.close }));
+    function closeHauledRange(wind) {
+      const byYear = Object.entries(wind.closeByYear).map(([year, close]) => ({ year, close }));
       const easiest = byYear.reduce((a, b) => (b.close < a.close ? b : a));
       const hardest = byYear.reduce((a, b) => (b.close > a.close ? b : a));
       return `${windPercent(easiest.close)} (${easiest.year}) à ${windPercent(hardest.close)} (${hardest.year})`;
     }
 
-    // Each route's length and time at the chosen speed, straight and tacking, then its share of
-    // the time by point of sail; a route whose wind is missing shows a dash.
+    // Each route's length and time straight at the mean speed, then under sail and engine, its
+    // margin, and its share of the time by point of sail; a route whose wind is missing shows a dash.
     function windTableHtml(route) {
-      const routes = routeList(route);
-      const cells = (value, needsWind = true) => routes.map(one =>
-        `<td${one.manual ? ' class="manual-text"' : ''}>${one.stats || !needsWind ? value(one) : '—'}</td>`).join('');
+      const { leg } = route;
+      const routes = timedList(route);
+      const cells = (value, needsPassage = true) => routes.map(one =>
+        `<td${one.manual ? ' class="manual-text"' : ''}>${one.pass || !needsPassage ? value(one) : '—'}</td>`).join('');
+      const withWind = value => one => (one.pass?.wind ? value(one) : '—');
       const direct = one => one.nm / trialSpeed;
-      const tacking = one => sailedNm(one) / trialSpeed;
+      const signed = hours => `${hours < 0 ? '−' : '+'}${formatHours(hours)}`;
+      // A file whose wind was computed before the wind by knot keeps its own light-air threshold.
+      const ownThreshold = one => (one.pass.wind.thresholdKn !== boat.motorKn ? ` (sous ${one.pass.wind.thresholdKn} nd)` : '');
+      const days = one => daysSpanned(one.schedule);
       return `<table class="figures-table"><tr><th>En route directe</th><th>Parcours auto</th>` +
         (routes.length > 1 ? `<th class="manual-text">Parcours manuel</th>` : '') + `</tr>` +
         `<tr><td>Distance</td>${cells(one => `${Math.round(one.nm)} NM`, false)}</tr>` +
         `<tr><td>Durée à ${trialSpeed} nd</td>${cells(one => formatHours(direct(one)), false)}</tr>` +
-        `<tr class="group"><th colspan="${routes.length + 1}">En tirant des bords${why('tacking')}</th></tr>` +
-        `<tr><td>Distance</td>${cells(one => `${Math.round(sailedNm(one))} NM (+${Math.round(sailedNm(one) - one.nm)})`)}</tr>` +
-        `<tr><td>Durée à ${trialSpeed} nd</td>${cells(one =>
-          `${formatHours(tacking(one))} (+${formatHours(tacking(one) - direct(one))})`)}</tr>` +
+        `<tr class="group"><th colspan="${routes.length + 1}">À la voile et au moteur${why('tacking')}</th></tr>` +
+        `<tr><td>Distance sur l'eau</td>${cells(one => `${Math.round(one.pass.waterNm)} NM (+${Math.round(one.pass.waterNm - one.nm)})`)}</tr>` +
+        `<tr><td>Au moteur${why('motor')}</td>${cells(one => `${formatHours(one.pass.motorHours)}, ${Math.round(one.pass.motorNm)} NM · ` +
+          litresText(one.pass, 'warning'))}</tr>` +
+        `<tr><td>Durée en mer</td>${cells(one => `${formatHours(one.hours)} (${signed(one.hours - direct(one))})`)}</tr>` +
+        (dayLegs.has(legKey(route))
+          ? `<tr><td>De jour seulement${why('navigation')}</td>${cells(one =>
+            `${days(one)} jours, ${days(one) - 1} nuit${days(one) > 2 ? 's' : ''} à l'arrêt`)}</tr>` : '') +
         `<tr><td>Marge${why('margin')}</td>${cells(one => {
-          // A route in a straight line has no wind: its margin is on its time sailed straight.
-          if (!one.stats && one.mode !== ROUTE_MODES.straight) return '—';
-          const left = plannedHours(route.leg) - (one.stats ? tacking(one) : direct(one));
+          const left = marginHours(leg, one);
           return left >= 0 ? `+${formatHours(left)}` : `<span class="warning">−${formatHours(left)}</span>`;
-        }, false)}</tr>` +
+        })}</tr>` +
         `<tr class="group"><th colspan="${routes.length + 1}">Part du temps${why('shares')}</th></tr>` +
-        WIND_ROWS.map(([key, label]) => `<tr><td>${label}</td>${cells(one => windPercent(one.stats.shares[key]))}</tr>`).join('') +
-        `<tr><td>Vent de face selon les années${why('years')}</td>${cells(one => closeHauledRange(one.stats))}</tr>` +
+        WIND_ROWS.map(([key, label]) => `<tr><td>${key === 'light' ? `Sous ${boat.motorKn} nd : moteur` : label}</td>` +
+          `${cells(withWind(one => windPercent(one.pass.wind.shares[key]) + (key === 'light' ? ownThreshold(one) : '')), false)}</tr>`).join('') +
+        `<tr><td>Vent de face selon les années${why('years')}</td>${cells(withWind(one => closeHauledRange(one.pass.wind)), false)}</tr>` +
         `</table>`;
     }
 
@@ -1282,7 +1361,7 @@
       const trial = trials.get(legKey(route));
       const bySea = [route.auto.mode, trial?.mode].includes(ROUTE_MODES.sea);
       if (!bySea) {
-        return `<h3>Durées</h3><div class="small">Étape en ligne droite (canal) : pas de vent calculé, durées en route directe.</div>` +
+        return `<h3>Durées</h3><div class="small">Étape en ligne droite (canal) : faite au moteur, sans vent calculé.</div>` +
           paceHtml() + `<div class="wind-figures">${windTableHtml(route)}</div>`;
       }
       const peak = windowPeak(route);
@@ -1713,32 +1792,25 @@
       '<path d="M11.5 2.5 V17 H5 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>' +
       '<path d="M13 5 L19 17 H13 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>' +
       '<path d="M3 18.5 H21 L18 22 H6 Z" fill="#111"/></svg>';
-    const boat = L.marker([0, 0], {
+    const boatMarker = L.marker([0, 0], {
       icon: L.divIcon({ className: 'boat-icon', html: BOAT_SVG, iconSize: [26, 26], iconAnchor: [13, 20] }),
       keyboard: false,
       zIndexOffset: 1000,
     });
 
     // Each leg leaves on its planned day at the departure hour, later when it is delayed or the leg
-    // before has not arrived, and sails each of its routes at the mean speed, tacking as the wind
-    // table counts. The boat, and the legs after, follow its manual route when it has one: the
-    // variant studied; the auto route stays beside it for comparison.
+    // before has not arrived, and sails each of its routes under sail and engine as the wind table
+    // counts, by day only when the leg is so set. The boat, and the legs after, follow its manual
+    // route when it has one: the variant studied; the auto route stays beside it for comparison.
     function voyagePlan() {
       let ready = -Infinity;
       return [...legRoutes.values()].map(route => {
         const { leg } = route;
-        const planned = utcDate(leg['Départ prévu']).getTime() + departureHour * HOUR;
+        const planned = plannedDeparture(leg);
         const departs = Math.max(planned + (delays.get(legKey(route)) ?? 0) * DAY, ready);
-        const trial = trials.get(legKey(route));
         const sailed = routeList(route).map(one => {
-          const hours = (one.stats ? sailedNm(one) : one.nm) / trialSpeed;
-          return {
-            one,
-            path: one.manual ? trial?.path : route.path,
-            hours,
-            arrives: departs + hours * HOUR,
-            rough: !one.stats && one.mode !== ROUTE_MODES.straight,
-          };
+          const { pass, hours, path, schedule, rough } = routeTiming(route, one, departs);
+          return { one, pass, path, hours, schedule, arrives: schedule.arrives, rough };
         }).filter(({ path }) => path);
         const followed = sailed.at(-1);
         ready = followed.arrives;
@@ -1768,8 +1840,9 @@
       const step = plan.find(one => at < one.arrives);
       if (!step) return { step: plan.at(-1), state: 'arrived', at: L.latLng(plan.at(-1).path.at(-1)) };
       if (at < step.departs) return { step, state: 'port', at: L.latLng(step.path[0]) };
-      const fraction = (at - step.departs) / (step.arrives - step.departs);
-      return { step, state: 'sea', fraction, at: pointAlong(step.path, fraction) };
+      const fraction = step.hours ? hoursUnderWay(step.schedule, at) / step.hours : 1;
+      const night = stopAt(step.schedule, at);
+      return { step, state: night ? 'night' : 'sea', night, fraction, at: pointAlong(step.path, fraction) };
     }
 
     const formatWhen = ms => {
@@ -1802,6 +1875,12 @@
       }
       const end = L.latLng(step.path.at(-1));
       const late = lateBy(step);
+      if (state === 'night') {
+        return `${when} · étape ${escapeHtml(leg['Étape'])} naviguée de jour : arrêt de nuit après ` +
+          `${Math.round(where.fraction * step.one.nm)} / ${Math.round(step.one.nm)} NM, escale à choisir près d'ici · ` +
+          `reprise ${formatWhen(where.night[1])} · arrivée ${formatWhen(step.arrives)}` +
+          (late ? ` · <span class="late">${late} après la date prévue</span>` : '');
+      }
       return `${when} · étape ${escapeHtml(leg['Étape'])} en mer, ${Math.round(where.fraction * step.one.nm)} / ` +
         `${Math.round(step.one.nm)} NM du ${routeWord(step)} · arrivée ${formatWhen(step.arrives)}` +
         `${daylight(end, step.arrives) ? `, ${daylight(end, step.arrives)}` : ''}` +
@@ -1815,8 +1894,10 @@
       const bar = alt => {
         const end = L.latLng(alt.path.at(-1));
         const late = lateBy(step, alt);
+        const byDay = alt.schedule.stops.length ? `, de jour en ${daysSpanned(alt.schedule)} jours` : '';
         return `${alt.one.manual ? 'Barre violette, parcours manuel' : 'Barre bleue, parcours auto'} : ` +
-          `${formatHours(alt.hours)} en mer${alt.rough ? ' en route directe (vent pas encore calculé)' : ''}, ` +
+          `${formatHours(alt.hours)} en mer${alt.rough ? ' en route directe (vent pas encore calculé)' : ''}` +
+          `${alt.pass ? ` dont ${formatHours(alt.pass.motorHours)} au moteur (${Math.round(alt.pass.litres)} L)` : ''}${byDay}, ` +
           `arrivée ${formatWhen(alt.arrives)} UTC${daylight(end, alt.arrives) ? `, ${daylight(end, alt.arrives)}` : ''}, ` +
           (late ? `${late} après la date prévue` : `marge ${formatHours((step.closes - alt.arrives) / HOUR)}`);
       };
@@ -1824,7 +1905,8 @@
         `Étape ${leg['Étape']} · ${leg['Zone / itinéraire']}`,
         `Cadre : prévue du ${formatDate(leg['Départ prévu'], {})} au ${formatDate(leg['Arrivée prévue'], {})}, ` +
           `${plannedHours(leg) / 24} jours`,
-        `Départ ${formatWhen(step.departs)} UTC, à ${trialSpeed} nd en tirant des bords`,
+        `Départ ${formatWhen(step.departs)} UTC, à ${trialSpeed} nd à la voile, au moteur sous ${boat.motorKn} nd de vent, ` +
+          `${dayLegs.has(legKey(step.route)) ? 'de jour seulement' : 'jour et nuit'}`,
         ...(step.departs > step.planned ? [`Hachures : ${formatHours((step.departs - step.planned) / HOUR)} d'attente ` +
           `après le départ prévu, ${step.departs > step.planned + (delay ?? 0) * DAY ? "l'étape d'avant arrivant tard" :
             `${String(delay).replace('.', ',')} j de retard simulé`}`] : []),
@@ -1881,17 +1963,31 @@
         `<span class="tl-leg">${escapeHtml(legKey(step.route))}<span class="tl-days"> · ${plannedHours(step.route.leg) / 24} j</span></span></div>`);
       // A leg with both routes has two thin bars: the auto route above, the manual one below.
       const place = (step, alt) => (step.sailed.length > 1 ? (alt.one.manual ? ' lower' : ' upper') : '');
-      const seas = plan.flatMap(step => step.sailed.map(alt =>
-        `<div class="tl-sea${alt.one.manual ? ' manual' : ''}${alt.rough ? ' rough' : ''}${place(step, alt)}" ` +
-        `style="left: ${x(step.departs)}; width: ${width(step.departs, Math.min(alt.arrives, step.closes))}" ` +
-        `title="${escapeHtml(stepSummary(step))}"></div>`));
+      // A leg sailed by day only is cut by its nights: a thin line between its days at sea.
+      const pieces = (step, alt) => {
+        const list = [];
+        let from = step.departs;
+        for (const [stop, resume] of alt.schedule.stops) {
+          if (stop > from) list.push([from, stop, 'tl-sea']);
+          list.push([stop, resume, 'tl-night']);
+          from = resume;
+        }
+        return [...list, [from, alt.arrives, 'tl-sea']];
+      };
+      const seas = plan.flatMap(step => step.sailed.flatMap(alt => pieces(step, alt).filter(([from]) => from < step.closes)
+        .map(([from, to, kind]) =>
+          `<div class="${kind}${alt.one.manual ? ' manual' : ''}${alt.rough ? ' rough' : ''}${place(step, alt)}" ` +
+          `style="left: ${x(from)}; width: ${width(from, Math.min(to, step.closes))}" ` +
+          `title="${escapeHtml(stepSummary(step))}"></div>`)));
       const lates = plan.flatMap(step => step.sailed.filter(alt => alt.arrives > step.closes).map(alt => {
         const from = Math.max(step.departs, step.closes);
         return `<div class="tl-late${place(step, alt)}" style="left: ${x(from)}; width: ${width(from, alt.arrives)}" ` +
           `title="${escapeHtml(stepSummary(step))}"></div>`;
       }));
       const lengths = plan.flatMap((step, i) => step.sailed.filter(alt => alt.arrives <= step.closes).map(alt =>
-        `<span class="tl-length${place(step, alt)}" data-frame="${i}" style="left: ${x(alt.arrives)}">${inDays(alt.hours)}</span>`));
+        `<span class="tl-length${place(step, alt)}" data-frame="${i}" style="left: ${x(alt.arrives)}">` +
+        // By day, the hours under way: in days, they would read as the length of the bar.
+        `${alt.schedule.stops.length ? `${Math.round(alt.hours)} h` : inDays(alt.hours)}</span>`));
       // The wait before a late departure, hatched: without it a bar that starts late in its frame reads
       // as a longer time at sea.
       const waits = plan.filter(step => step.departs > step.planned).map(step =>
@@ -1902,7 +1998,9 @@
       track.innerHTML = [...months, ...frames, ...waits, ...seas, ...lates, ...lengths, ...delayed].join('') + `<div class="tl-cursor"></div>`;
       timeline.querySelector('.tl-note').innerHTML = `cadre : dates du tableur, jours prévus · ` +
         `barre : temps en mer, <span class="tl-key">parcours auto</span>, ` +
-        `<span class="tl-key manual">manuel</span> · <span class="tl-key wait">départ retardé</span> · ` +
+        `<span class="tl-key manual">manuel</span>` +
+        `${plan.some(step => step.sailed.some(alt => alt.schedule.stops.length)) ? ', <span class="tl-key night">nuit à l\'arrêt</span>' : ''}` +
+        ` · <span class="tl-key wait">départ retardé</span> · ` +
         `<span class="late">rouge</span> : arrivée en retard · heures UTC · glisser, molette ou flèches${why('timeline')}`;
       timeline.hidden = false;
       fitDurations();
@@ -1916,12 +2014,55 @@
       const { start, end } = lastPlan.span;
       track.querySelector('.tl-cursor').style.left = `${((timelineAt - start) / (end - start)) * 100}%`;
       const where = boatAt(lastPlan, timelineAt);
-      const status = boatStatus(where);
+      const status = boatStatus(where) + reachText(where);
       timeline.querySelector('.tl-status').innerHTML = status;
-      boat.setLatLng(where.at).bindTooltip(status, { direction: 'top', offset: [0, -16] });
-      boat.off('click').on('click', () => goTo(where.step.route));
-      if (!map.hasLayer(boat)) boat.addTo(map);
+      showReach(where);
+      boatMarker.setLatLng(where.at).bindTooltip(status, { direction: 'top', offset: [0, -16] });
+      boatMarker.off('click').on('click', () => goTo(where.step.route));
+      if (!map.hasLayer(boatMarker)) boatMarker.addTo(map);
     }
+
+    // The sea the boat reaches in a day from where it is, while « rayon d'une journée » is ticked:
+    // 24 h at the mean speed, or from sunrise to sunset for a leg sailed by day only.
+    const reachToggle = timeline.querySelector('.reach-toggle');
+    let reachLayer = null;
+    let reachKey = '';
+    let reachQueued = null;
+
+    function reachDay(where) {
+      const sun = dayLegs.has(legKey(where.step.route)) && typeof SunCalc !== 'undefined' ? sunOf(timelineAt, where.at) : null;
+      const hours = sun ? (sun[1] - sun[0]) / HOUR : 24;
+      return { hours, nm: trialSpeed * hours, byDay: !!sun };
+    }
+
+    function reachText(where) {
+      if (!reachToggle.checked) return '';
+      const { hours, nm, byDay } = reachDay(where);
+      return ` · rayon d'une journée : ${Math.round(nm)} NM par la mer (${byDay ? `${formatHours(hours)} de jour` : '24 h'} à ${trialSpeed} nd)`;
+    }
+
+    // Computed once the cursor rests a moment: dragged, it would fall behind.
+    function showReach(where) {
+      clearTimeout(reachQueued);
+      if (!reachToggle.checked) {
+        reachLayer?.remove();
+        reachLayer = null;
+        reachKey = '';
+        return;
+      }
+      reachQueued = setTimeout(async () => {
+        await loadCoastMask();
+        if (!coast || !reachToggle.checked) return;
+        const { nm } = reachDay(where);
+        const key = `${where.at.lat.toFixed(3)},${where.at.lng.toFixed(3)}|${Math.round(nm)}`;
+        if (key === reachKey) return;
+        reachKey = key;
+        const { url, bounds } = reachOverlay(seaReach(coast, [where.at.lat, where.at.lng], nm));
+        reachLayer?.remove();
+        reachLayer = L.imageOverlay(url, bounds, { interactive: false }).addTo(map);
+      }, 150);
+    }
+    reachToggle.addEventListener('change', moveBoat);
 
     function moveTimeline(at) {
       if (!lastPlan) return;
@@ -2018,7 +2159,7 @@
         : `${direction(zone.directions[0])} aux heures fortes`;
       const step = lastPlan?.find(plan => plan.route === route);
       const reached = step && step.one.manual === one.manual
-        ? ` Atteinte d'après la frise : ${formatWhen(step.departs + (zone.fromNm / one.nm) * step.hours * HOUR)} UTC.` : '';
+        ? ` Atteinte d'après la frise : ${formatWhen(timeUnderWay(step.schedule, (zone.fromNm / one.nm) * step.hours))} UTC.` : '';
       return `<b>${Math.round(zone.fromNm)} à ${Math.round(zone.toNm)} NM du départ</b> : jusqu'à ` +
         `${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd, ${sense}.${reached}`;
     }
