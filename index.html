@@ -107,6 +107,31 @@
       #map { flex: none; height: 45vh; }
       .side { flex: 1; width: auto; border-top: 1px solid var(--line); border-left: none; }
     }
+    /* A phone looks at the voyage and changes nothing. The whole page scrolls, the map on top and the
+       panel below it: a panel scrolled inside what the map leaves was a few lines high. */
+    .view-only body { height: auto; }
+    .view-only .main { flex-direction: column; }
+    .view-only .map-column { flex: none; }
+    .view-only #map { flex: none; height: 60vh; }
+    .view-only .side { width: auto; overflow: visible; border-top: 1px solid var(--line); border-left: none; }
+    .view-only .bar { gap: 4px 12px; padding: 5px 8px; }
+    .view-only .bar h1 { font-size: 13px; }
+    .view-only .stages { flex: 1 1 260px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
+    .view-only .file-box .name { overflow: hidden; max-width: 45vw; text-overflow: ellipsis; white-space: nowrap; }
+    .view-only .small:has(> .s-choose[value=""]) { display: none; }
+    .view-only .file-box .save, .view-only .file-box .state, .view-only .save-note,
+    .view-only .stops .actions, .view-only .trial button, .view-only .watch .actions { display: none; }
+    .view-only .trial:not(:has(h3)) { display: none; }
+    .view-only .voyage-figures, .view-only .autonomy, .view-only .wind-block { overflow-x: auto; }
+    .view-only .leaflet-control-attribution { font-size: 9px; line-height: 1.3; }
+    @media (orientation: portrait) {
+      .view-only .bar { position: sticky; top: 0; z-index: 1100; }
+    }
+    @media (orientation: landscape) {
+      .view-only #map { height: 80vh; }
+    }
+    .legend summary { font-weight: 600; cursor: pointer; }
+    html:not(.view-only) .legend summary { display: none; }
     .side h2 { margin: 0 0 4px; font-size: 16px; }
     .side h3 { margin: 16px 0 4px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--route); }
     .method-link { margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--route); background: #f2f5f9; }
@@ -290,6 +315,9 @@
   <div class="rose-tip" hidden></div>
   <div class="why-tip" hidden></div>
   <script>
+    // A phone is for looking at the voyage: nothing there changes the voyage file.
+    const phoneQuery = matchMedia('(max-width: 499px), (max-height: 499px) and (pointer: coarse)');
+    document.documentElement.classList.toggle('view-only', phoneQuery.matches);
     // The voyage the site shows, beside the page.
     const SITE_FILE_URL = 'NJORD_2027.voyage.json';
     const KEPT_FILE = 'voyage-file';
@@ -429,10 +457,13 @@
     // A message shown or closed above the map changes its height: Leaflet has to be told.
     new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('map'));
 
-    const legend = L.control({ position: 'bottomleft' });
+    // On a phone the map's credits wrap over the bottom left corner: the legend goes up.
+    const legendCorner = () => (phoneQuery.matches ? 'topright' : 'bottomleft');
+    const legend = L.control({ position: legendCorner() });
     legend.onAdd = () => {
       const box = L.DomUtil.create('div', 'legend');
-      box.innerHTML =
+      // Folded on a phone, where it covered half the map.
+      box.innerHTML = `<details${phoneQuery.matches ? '' : ' open'}><summary>Légende</summary>` +
         `<div><svg viewBox="0 0 28 12"><line class="route" x1="0" y1="6" x2="28" y2="6"/></svg><span class="route-label">Parcours auto</span></div>` +
         `<div class="trial-legend" hidden><svg viewBox="0 0 28 12"><line class="manual" x1="0" y1="6" x2="28" y2="6"/></svg>Parcours manuel : passages posés à la main</div>` +
         `<div><svg viewBox="0 0 28 12"><circle class="port" cx="14" cy="6" r="5"/></svg>Escale fixe (cliquer : ses dates)</div>` +
@@ -445,7 +476,7 @@
           `<span><svg viewBox="0 0 20 12"><line x1="0" y1="6" x2="20" y2="6" stroke="${cssColor(`--isobath-${depth}`)}" ` +
           `stroke-width="${weight}"/></svg>${depth} m</span>`).join('')}</div>` +
         `<div class="isobath-legend" hidden>Courbes de profondeur moyenne, par mailles d'une centaine de mètres : ` +
-        `un haut-fond isolé y paraît moins profond qu'il n'est.</div>`;
+        `un haut-fond isolé y paraît moins profond qu'il n'est.</div></details>`;
       L.DomEvent.disableClickPropagation(box);
       return box;
     };
@@ -844,11 +875,38 @@
 
     window.addEventListener('hashchange', () => file && showView());
 
+    // The panel's parts are drawn again on their own as routes and wind arrive: on a phone, each time,
+    // what would change the voyage file stays shown and read-only.
+    const FILE_FIELDS = '[data-boat], .leg-navigation, .stops input, .stops select, .stops textarea';
+    new MutationObserver(() => {
+      if (phoneQuery.matches) side.querySelectorAll(FILE_FIELDS).forEach(field => { field.disabled = true; });
+    }).observe(side, { childList: true, subtree: true });
+    phoneQuery.addEventListener('change', () => {
+      document.documentElement.classList.toggle('view-only', phoneQuery.matches);
+      document.querySelector('.legend details').open = !phoneQuery.matches;
+      legend.setPosition(legendCorner());
+      if (phoneQuery.matches) {
+        stopEditing();
+        closeWatch();
+        stopZoneEditing();
+        closeCandidate();
+      }
+      if (file) showView();
+    });
+
     function markTabs() {
       bar.querySelectorAll('.stages .tab').forEach(tab => {
         tab.classList.toggle('active', shownRoute ? tab.dataset.leg === legKey(shownRoute) : tab.dataset.leg === '');
         tab.classList.toggle('has-manual', trials.has(tab.dataset.leg));
       });
+      // On a phone the tabs scroll sideways: the shown one is brought into the strip.
+      if (phoneQuery.matches) bar.querySelector('.stages .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // On a phone the whole page scrolls: a leg chosen down the panel is seen on the map above.
+    function scrollToTop() {
+      side.scrollTop = 0;
+      window.scrollTo(0, 0);
     }
 
     // The shown leg stands out; the others stay visible, faded.
@@ -876,7 +934,7 @@
       fadeOthers();
       markTabs();
       renderVoyage();
-      side.scrollTop = 0;
+      scrollToTop();
       map.fitBounds(allBounds, { padding: [20, 20] });
     }
 
@@ -895,7 +953,7 @@
       renderLeg(route);
       drawRangeLines(route);
       drawOsm();
-      side.scrollTop = 0;
+      scrollToTop();
       map.fitBounds(L.latLngBounds([...highlightPaths(route).flat(), ...[route.leg.from, route.leg.to].flatMap(stop => stopZone(stop) ?? [])]),
         { padding: [40, 40], maxZoom: 9 });
     }
@@ -2459,7 +2517,7 @@
           `<div class="figures">${trialFigures(route)}</div>` +
           (trialMessage ? `<div class="warning">${escapeHtml(trialMessage)}</div>` : '') +
           (points.length ? `<ol>${points.map(({ lat, lng }) => `<li>${lat.toFixed(4)}, ${lng.toFixed(4)}</li>`).join('')}</ol>` : '') +
-          `<div class="small">Il entre dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` +
+          `<div class="small save-note">Il entre dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` +
           `<div class="actions">` +
           (isEditing
             ? `<button type="button" class="done">Terminer</button>`
@@ -2574,7 +2632,7 @@
         (placing === route
           ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit du point, ou sur un port (Échap : annuler).</div>`
           : `<div class="actions"><button type="button" class="watch-add">Ajouter un point</button></div>`) +
-        (list.length ? `<div class="small">Ils entrent dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` : '');
+        (list.length ? `<div class="small save-note">Ils entrent dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` : '');
 
       showLegLinks(route);
       box.querySelector('.watch-add')?.addEventListener('click', () => {
