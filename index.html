@@ -287,6 +287,9 @@
     .leg-edit { margin: 4px 0; }
     .leg-edit input[type="text"] { width: 40%; }
     .leg-edit input, .stop-box .s-name { font: inherit; font-size: 12px; }
+    .leg-note { display: block; margin: 4px 0 6px; }
+    .leg-note textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font: inherit; font-size: 12px; resize: vertical; }
+    .view-only .leg-note.empty { display: none; }
     .plain-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
     .plain-actions button { padding: 4px 10px; border: 1px solid var(--route); border-radius: 3px; background: #fff; color: var(--route);
       font-size: 13px; cursor: pointer; }
@@ -897,7 +900,7 @@
 
     // The panel's parts are drawn again on their own as routes and wind arrive: on a phone, each time,
     // what would change the voyage file stays shown and read-only.
-    const FILE_FIELDS = '[data-boat], .leg-navigation, .leg-mode, .stops input, .stops select, .stops textarea';
+    const FILE_FIELDS = '[data-boat], .leg-notes, .leg-navigation, .leg-mode, .stops input, .stops select, .stops textarea';
     new MutationObserver(() => {
       if (phoneQuery.matches) side.querySelectorAll(FILE_FIELDS).forEach(field => { field.disabled = true; });
     }).observe(side, { childList: true, subtree: true });
@@ -1180,6 +1183,8 @@
         `<div class="small leg-edit">Titre <input type="text" class="leg-title" value="${escapeHtml(leg['Zone / itinéraire'])}"> · ` +
         `du <input type="date" class="leg-start" value="${escapeHtml(leg['Départ prévu'])}"> ` +
         `au <input type="date" class="leg-end" value="${escapeHtml(leg['Arrivée prévue'])}"></div>` +
+        `<label class="small leg-note${leg.note?.trim() ? '' : ' empty'}">Notes <textarea class="leg-notes" rows="2" ` +
+        `placeholder="pourquoi ce parcours, ce qui est décidé, ce qui reste à voir">${escapeHtml(leg.note ?? '')}</textarea></label>` +
         `<div class="small leg-distances">${legDistances(route)}</div>` +
         `<div class="small delay">Retard au départ, pour simuler : <input type="number" class="delay-days" min="0" max="30" ` +
         `step="0.5" value="${delays.get(legKey(route)) ?? 0}"> j${why('delay')}<div class="delay-figures"></div></div>` +
@@ -3699,6 +3704,10 @@
       };
       side.querySelector('.leg-start').addEventListener('change', dates);
       side.querySelector('.leg-end').addEventListener('change', dates);
+      side.querySelector('.leg-notes').addEventListener('input', event => {
+        leg.note = event.target.value;
+        markModified();
+      });
     }
 
     // A voyage begun in the map: a title and a first day in the panel, then its two ends on the map.

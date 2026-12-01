@@ -161,6 +161,7 @@ function readVoyage(data, name) {
       mode: Object.values(ROUTE_MODES).includes(raw?.mode) ? raw.mode : ROUTE_MODES.sea,
       manual,
       byDay: raw?.byDay === true,
+      note: String(raw?.note ?? ''),
     };
   });
   if (!legs.length) errors.push('aucune étape');
@@ -254,6 +255,7 @@ function voyageData({ title, source, stops, legs, manual, dayLegs, points, boat,
     legs: legs.map(leg => ({
       number: leg['Étape'],
       title: leg['Zone / itinéraire'],
+      ...(leg.note?.trim() ? { note: leg.note.trim() } : {}),
       from: leg.from.id,
       to: leg.to.id,
       fromName: leg['Embarquement hypothétique'],
@@ -416,7 +418,8 @@ function voyageFromWorkbook(book, fileName, current) {
   const legs = read.map((leg, i) => {
     const before = previous.find(other => other['Étape'] === leg['Étape']);
     const canal = /canal/i.test(leg['Zone / itinéraire']);
-    return { ...leg, from: legEnds[i][0], to: legEnds[i][1], mode: before?.mode ?? (canal ? ROUTE_MODES.straight : ROUTE_MODES.sea) };
+    return { ...leg, from: legEnds[i][0], to: legEnds[i][1], mode: before?.mode ?? (canal ? ROUTE_MODES.straight : ROUTE_MODES.sea),
+      note: before?.note ?? '' };
   });
   const title = String(rows[0]?.[0]?.value ?? '').trim() || current?.title || 'Voyage';
   const kept = number => legs.some(leg => leg['Étape'] === number);
@@ -511,7 +514,7 @@ const unchanged = data => data.legs.map(leg => ({ leg, was: leg.number, points: 
 const stopById = (data, id) => data.stops.find(stop => stop.id === id);
 
 // A stop placed in a leg cuts it in two. Its dates are shared by the distances; its passages and
-// points go to the half they lie nearer.
+// points go to the half they lie nearer, its note to the first.
 function insertStop(data, number, at) {
   const index = data.legs.findIndex(leg => leg.number === number);
   const leg = data.legs[index];
@@ -528,7 +531,7 @@ function insertStop(data, number, at) {
   const halves = [
     { leg: { ...leg, ...common, title: `${dataStopName(from)} → ${stop.names[0]}`, to: stop.id, toName: '', end: cut,
       manual: manualOf(passages.filter(nearFirst), leg.manual?.mode) }, was: null, points: points.filter(point => nearFirst(point.at)) },
-    { leg: { ...leg, ...common, title: `${stop.names[0]} → ${dataStopName(to)}`, from: stop.id, fromName: '', start: cut,
+    { leg: { ...leg, ...common, title: `${stop.names[0]} → ${dataStopName(to)}`, from: stop.id, fromName: '', start: cut, note: '',
       manual: manualOf(passages.filter(at => !nearFirst(at)), leg.manual?.mode) }, was: null, points: points.filter(point => !nearFirst(point.at)) },
   ];
   const legs = unchanged(data);
@@ -576,7 +579,8 @@ function removeStop(data, id) {
     legs.splice(removal.merge, 2, {
       leg: { ...a.leg, title: `${dataStopName(stopById(data, a.leg.from))} → ${dataStopName(stopById(data, b.leg.to))}`, to: b.leg.to,
         toName: b.leg.toName, end: b.leg.end, workbookDistance: '', mode, byDay: a.leg.byDay && b.leg.byDay,
-        manual: manualOf(passages, a.leg.manual?.mode ?? b.leg.manual?.mode) },
+        manual: manualOf(passages, a.leg.manual?.mode ?? b.leg.manual?.mode),
+        note: [a.leg.note, b.leg.note].filter(Boolean).join('\n\n') },
       was: null,
       points: [...a.points, ...b.points],
     });

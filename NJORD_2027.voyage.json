@@ -195,6 +195,7 @@
     {
       "number": "01",
       "title": "Porto Ottiolu → Mahón",
+      "note": "Variante par le sud de la Sardaigne, à comparer avec le parcours auto par les Bouches de Bonifacio, plus court. Zones de tir (Salto di Quirra, Capo Teulada, golfe de Cagliari) et aire marine protégée de Capo Carbonara : lire les ordonnances avant le départ. Escale possible à Carloforte. Le passage par le nord n'a pas été étudié.",
       "from": "escale-00",
       "to": "escale-01",
       "fromName": "Porto Ottiolu (Sardaigne)",
@@ -254,6 +255,7 @@
     {
       "number": "05",
       "title": "Lagos → A Coruña",
+      "note": "Au large, de 40 à 100 NM de la côte : loin de la mer de côte et des casiers et filets, nombreux jusqu'à 6 NM. L'idée était d'y trouver un vent un peu moins de face ; à ces dates, de 2016 à 2025, il n'en est rien : un peu plus de près et plus de force 6 qu'à la côte, pour une soixantaine de milles de plus.",
       "from": "escale-04",
       "to": "escale-05",
       "fromName": "Lagos",
@@ -341,6 +343,7 @@
     {
       "number": "11",
       "title": "Cuxhaven → canal de Kiel → Laboe",
+      "note": "Par le canal de Kiel plutôt que par le tour du Danemark : le tableur compte environ 50 NM de canal, approches en sus, au moteur. Départ de Cuxhaven ou de Brunsbüttel selon l'organisation du canal ; écluses et horaires à voir.",
       "from": "escale-10",
       "to": "escale-11",
       "fromName": "Cuxhaven / Brunsbüttel selon organisation du canal",
