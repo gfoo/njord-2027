@@ -122,6 +122,7 @@
     .view-only .file-box .save, .view-only .file-box .state, .view-only .save-note,
     .view-only .stops .actions, .view-only .trial button, .view-only .watch .actions { display: none; }
     .view-only .trial:not(:has(h3)) { display: none; }
+    .view-only .file-box .new, .view-only .leg-edit, .view-only .chain-actions, .view-only .welcome-new { display: none; }
     .view-only .voyage-figures, .view-only .autonomy, .view-only .wind-block { overflow-x: auto; }
     .view-only .leaflet-control-attribution { font-size: 9px; line-height: 1.3; }
     @media (orientation: portrait) {
@@ -260,7 +261,8 @@
     .stop-box select, .stop-box input[type="date"] { font: inherit; font-size: 12px; }
     .stop-box .kinds { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; }
     .stop-box .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
-    .stop-box button { padding: 3px 9px; border: 1px solid var(--zone); border-radius: 3px; background: #fff; color: var(--zone-text); font-size: 12px; cursor: pointer; }
+    .stops .chain-insert { margin-top: 4px; }
+    .stop-box button, .stops .chain-insert button { padding: 3px 9px; border: 1px solid var(--zone); border-radius: 3px; background: #fff; color: var(--zone-text); font-size: 12px; cursor: pointer; }
     .stop-box ol { margin: 4px 0; padding: 0; list-style: none; }
     .stop-box li { margin-bottom: 6px; }
     .stop-box .check { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
@@ -282,6 +284,14 @@
     .tl-key.range::before { height: 0; border-top: 1.5px solid #1d2b3a; background: none; }
     .autonomy-table td:nth-child(6) { text-align: left; white-space: normal; }
     .leg-worst { margin-top: 8px; }
+    .leg-edit { margin: 4px 0; }
+    .leg-edit input[type="text"] { width: 40%; }
+    .leg-edit input, .stop-box .s-name { font: inherit; font-size: 12px; }
+    .plain-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .plain-actions button { padding: 4px 10px; border: 1px solid var(--route); border-radius: 3px; background: #fff; color: var(--route);
+      font-size: 13px; cursor: pointer; }
+    .plain-actions button.confirm, .stop-box button.confirm { background: #ffd84d; border-color: #ffd84d; color: #1d2b3a; }
+    .new-voyage label { margin-top: 8px; }
     .leg-number {
       display: flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box;
       width: 22px; height: 22px; border: 2px solid var(--route); border-radius: 50%;
@@ -295,6 +305,7 @@
     <nav class="stages" aria-label="Étapes"></nav>
     <div class="file-box">
       <span class="name"></span><span class="state" hidden>modifié</span>
+      <button type="button" class="new quiet">Nouveau…</button>
       <button type="button" class="open quiet">Ouvrir…</button>
       <input type="file" class="file-input" accept=".json,.xlsx" hidden>
       <button type="button" class="save">Enregistrer</button>
@@ -318,8 +329,9 @@
     // A phone is for looking at the voyage: nothing there changes the voyage file.
     const phoneQuery = matchMedia('(max-width: 499px), (max-height: 499px) and (pointer: coarse)');
     document.documentElement.classList.toggle('view-only', phoneQuery.matches);
-    // The voyage the site shows, beside the page.
-    const SITE_FILE_URL = 'NJORD_2027.voyage.json';
+    // A voyage file beside the page, named in the address: the link to give for a voyage, for NJORD
+    // ?voyage=NJORD_2027.voyage.json. A plain file name only: the address makes the page fetch nothing else.
+    const SITE_FILE_URL = new URLSearchParams(location.search).get('voyage')?.match(/^[\w.-]+\.voyage\.json$/)?.[0] ?? null;
     const KEPT_FILE = 'voyage-file';
     // What an earlier page kept in the browser: a routes file (.xlsx) and its unsaved changes.
     const OLD_KEPT_FILE = 'routes-file';
@@ -527,7 +539,8 @@
     let file = null;
     // The file on disk « Enregistrer » writes again, where the browser allows it (Chrome).
     let fileHandle = null;
-    // 'site' (its copy beside the page), 'opened' (« Ouvrir… ») or 'saved' (« Enregistrer »).
+    // 'site' (the file the address names, beside the page), 'opened' (« Ouvrir… »), 'saved' (« Enregistrer »)
+    // or 'new' (« Nouveau… »).
     let fileOrigin = 'site';
     let modified = false;
     // The site's voyage file as read, parsed afresh whenever it is shown again.
@@ -679,13 +692,13 @@
 
     function showFileBar() {
       const box = bar.querySelector('.file-box');
-      const origin = { site: 'fichier du site', opened: 'ouvert', saved: 'enregistré' }[fileOrigin];
+      const origin = { site: 'fichier du site', opened: 'ouvert', saved: 'enregistré', new: 'nouveau' }[fileOrigin];
       box.querySelector('.name').textContent = `${file.name} · ${origin}`;
       box.querySelector('.name').title = file.source.workbook ? `Étapes, dates et ports tirés du tableur ${file.source.workbook}` : '';
       box.querySelector('.state').hidden = !modified;
       box.querySelector('.save').disabled = !modified;
       box.querySelector('.save').title = modified ? `Enregistrer ${file.name}` : 'Rien à enregistrer';
-      box.querySelector('.site').hidden = fileOrigin === 'site' && !modified;
+      box.querySelector('.site').hidden = !siteData || (fileOrigin === 'site' && !modified);
       bar.querySelector('.title').textContent = file.title;
       document.title = `${file.title} — voyage`;
     }
@@ -719,8 +732,9 @@
       const buffer = await chosen.arrayBuffer();
       const book = await openXlsx(buffer);
       if (book.sheets.has(WORKBOOK_SHEET)) {
-        const { data, dropped } = voyageFromWorkbook(book, chosen.name, currentState());
-        useFile(readVoyage(data, file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+        const { data, dropped } = voyageFromWorkbook(book, chosen.name, file ? currentState() : null);
+        if (file) useFile(readVoyage(data, file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+        else useFile(readVoyage(data, chosen.name.replace(/\.xlsx$/i, '.voyage.json')), { origin: 'new', changed: true });
         return `Tableur ${chosen.name} importé dans le voyage : étapes, dates et ports mis à jour ; zones, candidats, parcours ` +
           `manuels, points et réglages gardés${dropped.length ? `. Étapes absentes du tableur, retirées : ${dropped.join(', ')}` : ''}.`;
       }
@@ -921,6 +935,8 @@
     }
 
     function showVoyage() {
+      if (newVoyage) abandonNewVoyage();
+      if (stopPlacing?.number) cancelStopPlacing();
       stopEditing();
       closeWatch();
       stopZoneEditing();
@@ -939,6 +955,8 @@
     }
 
     function showLeg(route) {
+      if (newVoyage) abandonNewVoyage();
+      if (stopPlacing && stopPlacing.number !== legKey(route)) cancelStopPlacing();
       if (editing && editing !== route) stopEditing();
       if (placing !== route && watchLeg() !== route) closeWatch();
       const ends = [route.leg.from, route.leg.to];
@@ -1110,10 +1128,12 @@
       const last = formatDate(file.legs.at(-1)['Arrivée prévue']);
       side.innerHTML =
         `<h2>Le voyage · ${file.legs.length} étapes</h2>` +
-        `<div class="small">Du ${escapeHtml(first)} au ${escapeHtml(last)}. Ports aux positions du tableur, parcours calculés entre eux. ` +
+        `<div class="small">Du ${escapeHtml(first)} au ${escapeHtml(last)}. ` +
+        `${file.source.workbook ? 'Ports aux positions du tableur' : 'Escales posées sur la carte'}, parcours calculés entre eux. ` +
         `Parcours auto en bleu, parcours manuel en violet. Cliquer sur une étape pour son détail.</div>` +
-        `<div class="small method-link"><a href="preparer.html">Préparer le voyage</a> : ce qui rend chaque tronçon ` +
-        `incertain, ce que ce logiciel couvre et ce qu'il faut encore décider.</div>` +
+        (file.source.workbook ? `<div class="small method-link"><a href="preparer.html">Préparer le voyage</a> : ce qui rend chaque tronçon ` +
+          `incertain, ce que ce logiciel couvre et ce qu'il faut encore décider.</div>` : '') +
+        `<div class="chain-actions plain-actions">${appendHtml()}</div>` +
         paceHtml() +
         `<div class="wind-all">${windAllHtml()}</div>` +
         `<div class="voyage-figures">${voyageTableHtml()}</div>` +
@@ -1122,6 +1142,7 @@
         `Ports et mouillages : © les contributeurs d'OpenStreetMap (ODbL).</p>`;
       listenPace(side);
       listenVoyageRows();
+      listenAppend();
     }
 
 
@@ -1133,7 +1154,8 @@
         return found ? ` (selon les zones : ${Math.round(found.min)} à ${Math.round(found.max)})` : '';
       };
       const [auto, manual] = routeList(route);
-      return `Tableur : ${escapeHtml(formatDistance(route.leg['Distance estimée (NM)']))} · ` +
+      const workbook = String(route.leg['Distance estimée (NM)'] ?? '').trim();
+      return (workbook ? `Tableur : ${escapeHtml(formatDistance(workbook))} · ` : '') +
         `parcours auto : ${route.auto.pending ? 'en calcul' : `${Math.round(route.auto.nm)} NM`}` +
         `${route.auto.mode === ROUTE_MODES.straight ? ' (ligne droite)' : ''}${route.auto.pending ? '' : range(auto)}` +
         (trial ? ` · <span class="manual-text">parcours manuel : ${Math.round(pathNm(trial.path))} NM${range(manual)}</span>` : '');
@@ -1149,6 +1171,9 @@
         `<h2>Étape ${escapeHtml(leg['Étape'])} · ${escapeHtml(leg['Zone / itinéraire'])}</h2>` +
         `<div class="small">${escapeHtml(formatDate(leg['Départ prévu']))} → ${escapeHtml(formatDate(leg['Arrivée prévue']))} · ` +
         `${plannedHours(leg) / 24} jours prévus</div>` +
+        `<div class="small leg-edit">Titre <input type="text" class="leg-title" value="${escapeHtml(leg['Zone / itinéraire'])}"> · ` +
+        `du <input type="date" class="leg-start" value="${escapeHtml(leg['Départ prévu'])}"> ` +
+        `au <input type="date" class="leg-end" value="${escapeHtml(leg['Arrivée prévue'])}"></div>` +
         `<div class="small leg-distances">${legDistances(route)}</div>` +
         `<div class="small delay">Retard au départ, pour simuler : <input type="number" class="delay-days" min="0" max="30" ` +
         `step="0.5" value="${delays.get(legKey(route)) ?? 0}"> j${why('delay')}<div class="delay-figures"></div></div>` +
@@ -1171,6 +1196,7 @@
       renderWindBlock(route);
       showLegLinks(route);
       listenDelay(route);
+      listenLegEdit(route);
       side.querySelector('.leg-navigation').addEventListener('change', event => {
         if (event.target.value === 'jour') dayLegs.add(legKey(route));
         else dayLegs.delete(legKey(route));
@@ -1363,7 +1389,7 @@
         `au large) ; les vivres emportés et les jours d'attente sont à choisir.`,
       zones: () => `Une escale est fixe, quand on veut absolument aller à ce port ou à ce mouillage, ou une zone : un ` +
         `polygone où l'on s'arrêtera, avec ses ports et mouillages candidats. Les parcours et la frise partent de sa ` +
-        `référence : le candidat choisi, sinon la position du tableur. La carte donne alors la fourchette de chaque étape ` +
+        `référence : le candidat choisi, sinon la position de l'escale. La carte donne alors la fourchette de chaque étape ` +
         `selon l'endroit de la zone : la plus courte, la plus longue, et la moyenne sur toute la mer de la zone. Les deux ` +
         `étapes d'une escale bougent ensemble : un port plus loin allonge l'une et raccourcit l'autre.`,
       stops: () => `Escale fixe : un point où l'étape doit aller. Zone : un polygone à dessiner sur la carte, ses candidats, ` +
@@ -1394,16 +1420,16 @@
       },
       years: () => `La part de vent de face de l'année la plus facile et de la plus dure, de ${windStats.years[0]} ` +
         `à ${windStats.years[1]}.`,
-      atSea: () => `La durée en mer, à la voile et au moteur, rapportée aux jours que le tableur prévoit pour l'étape, ` +
+      atSea: () => `La durée en mer, à la voile et au moteur, rapportée aux jours prévus pour l'étape, ` +
         `dates de départ et d'arrivée comprises. Le reste est à terre ou au mouillage : escales, visites, attente de la ` +
         `météo, et les nuits d'une étape naviguée de jour. Faible, l'étape laisse du temps ; au-delà de 100 %, elle ne ` +
         `tient pas dans ses dates. Le total rapporte le temps en mer des parcours auto aux jours de toutes les étapes.`,
-      margin: () => `Les jours que le tableur prévoit pour l'étape, dates de départ et d'arrivée comprises, moins le temps ` +
+      margin: () => `Les jours prévus pour l'étape, dates de départ et d'arrivée comprises, moins le temps ` +
         `qu'elle prend : la durée en mer, et pour une étape naviguée de jour ses nuits à l'arrêt, en partant le jour ` +
         `prévu à ${departureHour} h UTC.`,
       timeline: () => `Chaque étape part le jour prévu à ${departureHour} h UTC (réglage « départ à »), plus tard si on lui ` +
         `donne un retard ou si l'étape d'avant n'est pas arrivée, et navigue à la voile et au moteur comme dans le tableau ` +
-        `du voyage. Le cadre : les dates de l'étape au tableur et ses jours prévus ; la barre : le temps en mer, écrit à sa ` +
+        `du voyage. Le cadre : les dates prévues de l'étape et ses jours ; la barre : le temps en mer, écrit à sa ` +
         `fin quand le cadre a la place. Une étape naviguée de jour seulement s'arrête la nuit : un trait fin entre ses ` +
         `journées. Une étape qui a un parcours manuel a deux barres, l'auto au-dessus et le manuel en dessous ; le voilier ` +
         `et les étapes suivantes suivent le manuel. Hachurée, l'attente d'un départ retardé : la barre commence d'autant ` +
@@ -1893,6 +1919,11 @@
 
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
+      if (newVoyage) cancelNewVoyage();
+      if (stopPlacing) {
+        cancelStopPlacing();
+        showView();
+      }
       if (editing) stopEditing();
       if (zoneEditing) stopZoneEditing();
       if (candidatePlacing) {
@@ -1944,7 +1975,9 @@
     // A click on the map places a passage or a point of vigilance while one is being placed; true
     // when it did.
     function clickOnMap(latlng) {
-      if (editing) addTrialPoint(latlng);
+      if (newVoyage) placeNewVoyageEnd(latlng);
+      else if (stopPlacing) placeStop(latlng);
+      else if (editing) addTrialPoint(latlng);
       else if (zoneEditing) addZoneVertex(latlng);
       else if (candidatePlacing) placeCandidate(latlng);
       else if (placing) placeWatchPoint(latlng);
@@ -2282,7 +2315,7 @@
       const delayed = plan.filter(step => delays.get(legKey(step.route))).map(step =>
         `<span class="tl-delay" style="left: ${x(step.planned)}">+${String(delays.get(legKey(step.route))).replace('.', ',')} j</span>`);
       track.innerHTML = [...months, ...frames, ...waits, ...seas, ...lates, ...ranges, ...lengths, ...delayed].join('') + `<div class="tl-cursor"></div>`;
-      timeline.querySelector('.tl-note').innerHTML = `cadre : dates du tableur, jours prévus · ` +
+      timeline.querySelector('.tl-note').innerHTML = `cadre : dates prévues, jours · ` +
         `barre : temps en mer, <span class="tl-key">parcours auto</span>, ` +
         `<span class="tl-key manual">manuel</span>` +
         `${plan.some(step => step.sailed.some(alt => alt.schedule.stops.length)) ? ', <span class="tl-key night">nuit à l\'arrêt</span>' : ''}` +
@@ -2415,7 +2448,8 @@
     // the failure, it would ask again at once, and again.
     function currentsOf(route, path, retry) {
       const points = path.map(point => L.latLng(point)).map(({ lat, lng }) => [lat, lng]);
-      const key = `${legKey(route)}|${points.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join(';')}`;
+      const key = `${legKey(route)}|${route.leg['Départ prévu']}|${route.leg['Arrivée prévue']}|` +
+        `${points.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join(';')}`;
       if (!legCurrents.has(key) || (retry && legCurrents.get(key).error)) {
         const entry = { done: 0, total: 0, pause: 0, result: null, error: null };
         legCurrents.set(key, entry);
@@ -2727,7 +2761,7 @@
           ...(leg.from === stop ? [`Départ ${escapeHtml(formatDate(leg['Départ prévu']))} (étape ${escapeHtml(leg['Étape'])})`] : []),
         ]);
         const names = [...new Set([...(stopReference(stop) ? [stopReference(stop).name] : []), ...stop.names])];
-        const kind = stop.fixed ? 'escale fixe' : zone ? 'zone d\'escale, référence' : 'zone à dessiner, position du tableur';
+        const kind = stop.fixed ? 'escale fixe' : zone ? 'zone d\'escale, référence' : 'zone à dessiner, position de l\'escale';
         if (zone && zoneEditing !== stop) {
           L.polygon(zone, { color: ZONE_COLOR, weight: 2, dashArray: '6 5', fillColor: ZONE_COLOR, fillOpacity: 0.08, bubblingMouseEvents: false })
             .bindTooltip(`Zone d'escale · ${escapeHtml(stopName(stop))}`, { sticky: true })
@@ -3028,14 +3062,16 @@
       const editingZone = zoneEditing === stop;
       const head = `<h4>${role} : ${escapeHtml(stopName(stop))} <select class="stop-kind" ${data}>` +
         `<option value="fixe"${stop.fixed ? ' selected' : ''}>escale fixe</option>` +
-        `<option value="zone"${stop.fixed ? '' : ' selected'}>zone</option></select>${why('stops')}</h4>`;
+        `<option value="zone"${stop.fixed ? '' : ' selected'}>zone</option></select>${why('stops')}</h4>` +
+        `<label class="small">Nom <input type="text" class="s-name" ${data} value="${escapeHtml(stop.names[0] ?? '')}"></label>`;
+      const remove = removable(stop) ? `<button type="button" class="stop-remove" ${data}>Retirer l'escale</button>` : '';
       if (stop.fixed) {
         return `<div class="stop-box" ${data}>${head}` +
           `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, stop.services[key], `class="s-service" ${data}`)).join('')}` +
           `${accessSelect(stop.access, `class="s-access" ${data}`)}</div>` +
           `<label class="small">Source <input type="text" class="s-source" ${data} value="${escapeHtml(stop.servicesSource)}" ` +
           `placeholder="d'où vient ce qu'on y trouve"></label>` +
-          `<div class="actions"><button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button></div>` +
+          `<div class="actions"><button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button>${remove}</div>` +
           osmHtml(stop) + airportsHtml(stopPosition(stop)) + `</div>`;
       }
       const reference = stopReference(stop);
@@ -3054,13 +3090,13 @@
         (editingZone
           ? `<div class="small"><b>Cliquer sur la carte</b> pour poser un sommet de la zone ; glisser un sommet pour le déplacer, ` +
             `cliquer dessus pour le retirer.</div><div class="actions"><button type="button" class="zone-done">Terminer</button></div>`
-          : `<div class="small">${zone ? `Zone de ${zone.length} sommets.` : 'Zone à dessiner : en attendant, l\'escale est à la position du tableur.'}</div>` +
+          : `<div class="small">${zone ? `Zone de ${zone.length} sommets.` : 'Zone à dessiner : en attendant, l\'escale est à sa position.'}</div>` +
             `<div class="actions"><button type="button" class="zone-edit" ${data}>${zone ? 'Modifier la zone' : 'Dessiner la zone'}</button>` +
-            (zone ? `<button type="button" class="zone-clear" ${data}>Supprimer la zone</button>` : '') + `</div>`) +
+            (zone ? `<button type="button" class="zone-clear" ${data}>Supprimer la zone</button>` : '') + `${remove}</div>`) +
         `<div class="small">Choix du port le <input type="date" class="s-choose" ${data} value="${stop.chooseBy ?? ''}"></div>` +
         `<div class="small">Référence pour la frise et les parcours :</div>` +
         `<ol class="candidates"><li><label class="check"><input type="radio" class="s-reference" name="ref-${escapeHtml(stop.id)}" ${data} value=""` +
-        `${reference ? '' : ' checked'}> position du tableur (${escapeHtml(stop.names[0] ?? '')})</label></li>${candidates}</ol>` +
+        `${reference ? '' : ' checked'}> position de l'escale (${escapeHtml(stop.names[0] ?? '')})</label></li>${candidates}</ol>` +
         (candidatePlacing === stop
           ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit du candidat (Échap : annuler).</div>`
           : `<div class="actions"><button type="button" class="c-add" ${data}>Ajouter un candidat</button>` +
@@ -3082,7 +3118,10 @@
       const box = side.querySelector('.stops');
       if (!box || !shownRoute) return;
       const { leg } = shownRoute;
-      box.innerHTML = `<h3>Escales${why('zones')}</h3>` + stopBoxHtml(leg.from, 'Départ') + stopBoxHtml(leg.to, 'Arrivée');
+      box.innerHTML = `<h3>Escales${why('zones')}</h3>` + stopBoxHtml(leg.from, 'Départ') + stopBoxHtml(leg.to, 'Arrivée') +
+        (stopPlacing?.number === legKey(shownRoute)
+          ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit de la nouvelle escale : l'étape est coupée en deux (Échap : annuler).</div>`
+          : `<div class="actions chain-insert"><button type="button" class="stop-insert">Insérer une escale dans l'étape</button></div>`);
       const stopOf = element => file.stops.find(stop => stop.id === element.dataset.stop);
       const candidateOf = element => stopOf(element)?.candidates.find(candidate => candidate.id === element.dataset.candidate);
       const each = (selector, type, act) => box.querySelectorAll(selector).forEach(element => element.addEventListener(type, event => act(element, event)));
@@ -3116,6 +3155,29 @@
         stopOf(element).access = element.value || null;
         markModified();
         updateFigures();
+      });
+      each('.s-name', 'change', element => {
+        const stop = stopOf(element);
+        const name = element.value.trim();
+        // A leg still titled after its stops, as the map titles the legs it makes, takes the new name.
+        const ownTitle = leg => `${stopName(leg.from)} → ${stopName(leg.to)}`;
+        const titled = file.legs.filter(leg => (leg.from === stop || leg.to === stop) && leg['Zone / itinéraire'] === ownTitle(leg));
+        if (name) stop.names = [name, ...stop.names.slice(1)];
+        titled.forEach(leg => { leg['Zone / itinéraire'] = ownTitle(leg); });
+        if (titled.includes(shownRoute?.leg)) side.querySelector('h2').textContent = `Étape ${legKey(shownRoute)} · ${shownRoute.leg['Zone / itinéraire']}`;
+        markModified();
+        drawStops();
+        showStopsPanel();
+      });
+      each('.stop-insert', 'click', () => startStopPlacing({ number: legKey(shownRoute) }));
+      each('.stop-remove', 'click', element => {
+        if (!element.classList.contains('confirm')) {
+          element.classList.add('confirm');
+          element.textContent = 'Retirer : cliquer encore';
+          setTimeout(() => element.isConnected && showStopsPanel(), 5000);
+          return;
+        }
+        removeChainStop(stopOf(element));
       });
       each('.s-source', 'input', element => {
         stopOf(element).servicesSource = element.value.trim();
@@ -3486,17 +3548,220 @@
     }
 
     // Opened from file://, the browser refuses fetch(): the page has to be served.
-    async function start() {
-      try {
-        const response = await fetch(SITE_FILE_URL, { cache: 'no-store' });
-        if (!response.ok) throw new Error(`${SITE_FILE_URL} : HTTP ${response.status}`);
-        siteData = await response.json();
-        readVoyage(structuredClone(siteData), SITE_FILE_URL);
-      } catch (error) {
-        side.innerHTML =
-          `<h2>Impossible d'afficher le voyage</h2><p>${escapeHtml(error.message)}</p>` +
-          `<p>Lance <code>python3 -m http.server</code> à la racine du projet, et ouvre http://localhost:8000/app/.</p>`;
+    // The chain of stops, edited in the map (voyage-file.js: insertStop, appendStop, removeStop): the
+    // voyage is read again from what it becomes, its legs numbered anew; the delays typed follow their leg.
+    let stopPlacing = null;
+
+    function applyChain({ data, numbers }, hash, message) {
+      const before = new Map(delays);
+      delays.clear();
+      before.forEach((days, key) => numbers.has(key) && delays.set(numbers.get(key), days));
+      storeSet(DELAYS_KEY, Object.fromEntries(delays));
+      history.replaceState(null, '', hash);
+      useFile(readVoyage(data, file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+      showMessage(message);
+    }
+
+    // The voyage read again from what it holds now: a leg's dates changed, its wind is for other days.
+    function reloadVoyage() {
+      useFile(readVoyage(voyageData(currentState()), file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+    }
+
+    const chainOf = () => ({ legs: file.legs.map(leg => ({ from: leg.from.id, to: leg.to.id })) });
+    const removable = stop => stopRemoval(chainOf(), stop.id) != null;
+
+    function startStopPlacing(edit) {
+      stopEditing();
+      stopZoneEditing();
+      closeWatch();
+      closeCandidate();
+      stopPlacing = edit;
+      map.getContainer().classList.add('trial-mode');
+      if (edit.number) showStopsPanel();
+      else {
+        side.querySelector('.chain-actions').innerHTML = appendHtml();
+        listenAppend();
+      }
+    }
+
+    function cancelStopPlacing() {
+      stopPlacing = null;
+      map.getContainer().classList.remove('trial-mode');
+    }
+
+    function placeStop(latlng) {
+      const at = rounded(latlng.wrap());
+      const { number } = stopPlacing;
+      cancelStopPlacing();
+      coverCoast([at.lat, at.lng]);
+      const data = voyageData(currentState());
+      if (number) {
+        const index = data.legs.findIndex(leg => leg.number === number);
+        const result = insertStop(data, number, [at.lat, at.lng]);
+        const [first, second] = result.data.legs.slice(index, index + 2);
+        applyChain(result, `#etape-${first.number}`, `Escale insérée : l'étape ${number} devient les étapes ${first.number} ` +
+          `(jusqu'au ${formatDate(first.end)}) et ${second.number} ; les suivantes sont renumérotées. Dates partagées au prorata ` +
+          `des distances : à vérifier. Nommer la nouvelle escale dans le panneau de l'étape.`);
+      } else {
+        const result = appendStop(data, [at.lat, at.lng]);
+        const added = result.data.legs.at(-1);
+        applyChain(result, `#etape-${added.number}`, `Escale ajoutée au bout du voyage : étape ${added.number}, du ` +
+          `${formatDate(added.start)} au ${formatDate(added.end)}, dates proposées d'après la vitesse moyenne et ` +
+          `${PROPOSED_STAY_DAYS} jours d'escale : à corriger. Nommer la nouvelle escale dans le panneau de l'étape.`);
+      }
+    }
+
+    function removeChainStop(stop) {
+      const removal = stopRemoval(chainOf(), stop.id);
+      const name = stopName(stop);
+      const result = removeStop(voyageData(currentState()), stop.id);
+      if (result.dropped) {
+        const { number, points } = result.dropped;
+        applyChain(result, '#voyage', `Escale « ${name} » retirée, avec l'étape ${number}` +
+          `${points ? ` et ses ${points} point${points > 1 ? 's' : ''} de vigilance` : ''} ; les étapes sont renumérotées.`);
         return;
+      }
+      const merged = result.data.legs[removal.merge];
+      applyChain(result, `#etape-${merged.number}`, `Escale « ${name} » retirée : ses deux étapes n'en font plus qu'une, l'étape ` +
+        `${merged.number}, du ${formatDate(merged.start)} au ${formatDate(merged.end)} ; les suivantes sont renumérotées.`);
+    }
+
+    const appendHtml = () => (stopPlacing && !stopPlacing.number
+      ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit de l'escale qui suivra ${escapeHtml(stopName(file.legs.at(-1).to))} ` +
+        `(Échap : annuler).</div>`
+      : `<button type="button" class="stop-append">Ajouter une escale au bout du voyage</button>`);
+
+    function listenAppend() {
+      side.querySelector('.stop-append')?.addEventListener('click', () => startStopPlacing({}));
+    }
+
+    function listenLegEdit(route) {
+      const { leg } = route;
+      side.querySelector('.leg-title').addEventListener('change', event => {
+        leg['Zone / itinéraire'] = event.target.value.trim() || `${stopName(leg.from)} → ${stopName(leg.to)}`;
+        markModified();
+        side.querySelector('h2').textContent = `Étape ${leg['Étape']} · ${leg['Zone / itinéraire']}`;
+        bar.querySelector(`.stages .tab[data-leg="${leg['Étape']}"]`).title = leg['Zone / itinéraire'];
+      });
+      const dates = () => {
+        const start = side.querySelector('.leg-start').value;
+        const end = side.querySelector('.leg-end').value;
+        if (!isDay(start) || !isDay(end) || end < start) {
+          showMessage("Les dates d'une étape : son départ, puis son arrivée, le même jour ou après.", 'error');
+          return;
+        }
+        leg['Départ prévu'] = start;
+        leg['Arrivée prévue'] = end;
+        // Its wind was for other days: the reading drops it and the page computes it again.
+        route.auto.stats = null;
+        reloadVoyage();
+      };
+      side.querySelector('.leg-start').addEventListener('change', dates);
+      side.querySelector('.leg-end').addEventListener('change', dates);
+    }
+
+    // A voyage begun in the map: a title and a first day in the panel, then its two ends on the map.
+    let newVoyage = null;
+    const newVoyageLayer = L.layerGroup().addTo(map);
+    const voyageFileName = title => `${title.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'voyage'}.voyage.json`;
+
+    // Without a voyage, the map waits for one: opened from a file, or begun here.
+    function showWelcome() {
+      bar.querySelector('.title').textContent = 'Voyage';
+      document.title = 'Voyage — préparer une navigation';
+      const box = bar.querySelector('.file-box');
+      box.querySelector('.name').textContent = 'aucun voyage';
+      box.querySelector('.save').disabled = true;
+      box.querySelector('.site').hidden = !siteData;
+      side.innerHTML = `<h2>Préparer un voyage</h2>` +
+        `<p>Un voyage tient dans un fichier, <code>.voyage.json</code> : ses escales, ses étapes et leurs dates, le bateau. ` +
+        `La carte en calcule les parcours par la mer, le vent des années passées, les marges et l'autonomie au pire.</p>` +
+        `<div class="plain-actions"><button type="button" class="welcome-open">Ouvrir un voyage…</button>` +
+        `<button type="button" class="welcome-new">Nouveau voyage</button></div>` +
+        `<p class="small">« Ouvrir » prend aussi le classeur NJORD et les fichiers de parcours d'avant décembre 2026 (.xlsx).</p>` +
+        (location.protocol === 'file:' ? `<p class="small warning">Ouverte comme fichier, la page ne charge pas le masque des côtes : ` +
+          `la servir avec <code>python3 -m http.server</code> à la racine du projet.</p>` : '');
+      side.querySelector('.welcome-open').addEventListener('click', () => fileInput.click());
+      side.querySelector('.welcome-new').addEventListener('click', showNewVoyage);
+    }
+
+    function showNewVoyage() {
+      if (file) {
+        stopEditing();
+        stopZoneEditing();
+        closeWatch();
+        closeCandidate();
+        cancelStopPlacing();
+      }
+      side.innerHTML = `<h2>Nouveau voyage</h2>` +
+        `<div class="watch-form new-voyage"><label>Titre<input type="text" class="nv-title" value="Nouveau voyage"></label>` +
+        `<label>Premier jour<input type="date" class="nv-start"></label></div>` +
+        `<p class="small">Puis deux clics sur la carte : le port de départ, puis celui d'arrivée. Le bateau est celui d'essai, ` +
+        `à régler ensuite ; les escales s'ajoutent une à une, et les dates proposées se corrigent dans chaque étape.</p>` +
+        `<div class="plain-actions"><button type="button" class="nv-place">Poser le départ et l'arrivée</button>` +
+        `<button type="button" class="nv-cancel">Annuler</button></div><div class="small nv-hint"></div>`;
+      side.querySelector('.nv-place').addEventListener('click', () => {
+        const title = side.querySelector('.nv-title').value.trim() || 'Nouveau voyage';
+        const start = side.querySelector('.nv-start').value;
+        const hint = side.querySelector('.nv-hint');
+        if (!isDay(start)) {
+          hint.innerHTML = `<span class="warning">Choisir d'abord le premier jour du voyage.</span>`;
+          return;
+        }
+        newVoyage = { title, start, ends: [] };
+        map.getContainer().classList.add('trial-mode');
+        hint.innerHTML = `<b>Cliquer sur la carte</b> : le port de départ (Échap : annuler).`;
+      });
+      side.querySelector('.nv-cancel').addEventListener('click', cancelNewVoyage);
+    }
+
+    function abandonNewVoyage() {
+      newVoyage = null;
+      newVoyageLayer.clearLayers();
+      map.getContainer().classList.remove('trial-mode');
+    }
+
+    function cancelNewVoyage() {
+      abandonNewVoyage();
+      if (file) showView();
+      else showWelcome();
+    }
+
+    function placeNewVoyageEnd(latlng) {
+      const at = rounded(latlng.wrap());
+      newVoyage.ends.push([at.lat, at.lng]);
+      L.circleMarker(at, { radius: 6, color: ROUTE_COLOR, weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(newVoyageLayer);
+      if (newVoyage.ends.length < 2) {
+        side.querySelector('.nv-hint').innerHTML = `<b>Cliquer sur la carte</b> : le port d'arrivée (Échap : annuler).`;
+        return;
+      }
+      const { title, start, ends } = newVoyage;
+      newVoyage = null;
+      newVoyageLayer.clearLayers();
+      map.getContainer().classList.remove('trial-mode');
+      history.replaceState(null, '', '#etape-01');
+      useFile(readVoyage(newVoyageData(title, start, ends[0], ends[1]), voyageFileName(title)), { origin: 'new', changed: true });
+      showMessage(`« ${title} » commencé : une étape, dates proposées d'après la vitesse moyenne. Nommer les escales, en ajouter ` +
+        `(« Insérer une escale dans l'étape », ou au bout du voyage depuis « Voyage »), régler le bateau ; « Enregistrer » écrit ` +
+        `${voyageFileName(title)}.`);
+    }
+
+    guarded(bar.querySelector('.new'), showNewVoyage);
+
+    async function start() {
+      if (SITE_FILE_URL) {
+        try {
+          const response = await fetch(SITE_FILE_URL, { cache: 'no-store' });
+          if (!response.ok) throw new Error(`${SITE_FILE_URL} : HTTP ${response.status}`);
+          siteData = await response.json();
+          readVoyage(structuredClone(siteData), SITE_FILE_URL);
+        } catch (error) {
+          siteData = null;
+          showMessage(`Le voyage de l'adresse ne s'ouvre pas : ${error.message}.`, 'error');
+        }
+      } else if (new URLSearchParams(location.search).has('voyage')) {
+        showMessage(`« voyage= » attend le nom d'un fichier de voyage posé à côté de la page, comme NJORD_2027.voyage.json.`, 'error');
       }
       const keptDelays = await storeGet(DELAYS_KEY);
       if (keptDelays && typeof keptDelays === 'object') {
@@ -3508,14 +3773,14 @@
           useFile(readVoyage(kept.data, kept.name), { origin: kept.origin, changed: kept.changed, handle: kept.handle ?? null });
           return;
         } catch (error) {
-          showMessage(`Le voyage gardé dans ce navigateur ne se lit plus (${error.message}) : retour au fichier du site.`, 'error');
+          showMessage(`Le voyage gardé dans ce navigateur ne se lit plus (${error.message}).`, 'error');
         }
       }
       const old = await storeGet(OLD_KEPT_FILE);
       if (old?.bytes) {
         try {
           const data = await oldKeptVoyage(old);
-          const name = (old.origin === 'site' ? SITE_FILE_URL : 'NJORD_2027.voyage.json');
+          const name = old.origin === 'site' && SITE_FILE_URL ? SITE_FILE_URL : 'NJORD_2027.voyage.json';
           useFile(readVoyage(data, name), { origin: 'opened', changed: true });
           storeDelete(OLD_KEPT_FILE);
           showMessage(`Le fichier de parcours que ce navigateur gardait, ses modifications comprises, est devenu un fichier ` +
@@ -3526,7 +3791,8 @@
           showMessage(`Le fichier de parcours gardé dans ce navigateur ne se lit plus (${error.message}).`, 'error');
         }
       }
-      useFile(readVoyage(structuredClone(siteData), SITE_FILE_URL), { origin: 'site' });
+      if (siteData) useFile(readVoyage(structuredClone(siteData), SITE_FILE_URL), { origin: 'site' });
+      else showWelcome();
     }
 
     start();

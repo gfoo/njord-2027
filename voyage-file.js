@@ -447,3 +447,160 @@ function chainOrder(current) {
   for (const leg of current.legs) for (const stop of [leg.from, leg.to]) if (!seen.includes(stop)) seen.push(stop);
   return seen;
 }
+
+// Editing the chain of stops. Each edit takes the file's data (voyageData) and gives it back with
+// its legs numbered again from 01; what belongs to a leg (points, manual route, by day, computed
+// route) follows it, and `numbers` says what each unchanged leg's old number became.
+const STOP_NAMES = { first: 'Départ', last: 'Arrivée', other: 'Nouvelle escale' };
+// Between a leg and the one added after it, the days in port a proposal leaves.
+const PROPOSED_STAY_DAYS = 2;
+
+const dayMs = day => Date.parse(`${day}T00:00:00Z`);
+const addDays = (day, days) => new Date(dayMs(day) + days * 86_400_000).toISOString().slice(0, 10);
+const daysBetween = (from, to) => Math.round((dayMs(to) - dayMs(from)) / 86_400_000);
+const dataStopAt = stop => stop.candidates?.find(candidate => candidate.id === stop.reference)?.at ?? stop.at;
+const dataStopName = stop => stop.candidates?.find(candidate => candidate.id === stop.reference)?.name ?? stop.names[0] ?? stop.id;
+
+function newStop(stops, at, name) {
+  let n = stops.length;
+  while (stops.some(stop => stop.id === `escale-${String(n).padStart(2, '0')}`)) n++;
+  return { id: `escale-${String(n).padStart(2, '0')}`, names: [name], at: at.map(value => Math.round(value * 1e4) / 1e4), fixed: true,
+    services: { fuel: null, water: null, food: null }, access: null, servicesSource: '' };
+}
+
+// The days a leg of so many miles is given, both dates counted: a day for each day at the mean speed.
+const proposedDays = (nm, sailKn) => Math.max(0, Math.ceil(nm / (sailKn * 24)) - 1);
+
+// How far a point lies from a segment, in nautical miles, on a flat chart: enough to tell which half
+// of a leg it belongs to.
+function segmentNm(point, a, b) {
+  const k = Math.cos(((a[0] + b[0]) / 2) * Math.PI / 180);
+  const [px, py, ax, ay, bx, by] = [point[1] * k, point[0], a[1] * k, a[0], b[1] * k, b[0]];
+  const [dx, dy] = [bx - ax, by - ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy) * 60;
+}
+
+const manualOf = (passages, mode) => (passages.length ? { mode, passages } : null);
+
+// legs: [{ leg, was, points }], the leg as the file writes it, the number it had when it is the same
+// leg, its points of vigilance.
+function rebuilt(data, stops, legs) {
+  const numbers = new Map();
+  const numbered = legs.map(({ leg, was }, i) => {
+    const number = String(i + 1).padStart(2, '0');
+    if (was) numbers.set(was, number);
+    return { ...leg, number };
+  });
+  return {
+    data: {
+      ...data,
+      stops,
+      legs: numbered,
+      points: legs.flatMap(({ points }, i) => points.map(point => ({ ...point, leg: numbered[i].number }))),
+      computed: {
+        ...data.computed,
+        routes: (data.computed?.routes ?? []).filter(entry => numbers.has(entry.leg)).map(entry => ({ ...entry, leg: numbers.get(entry.leg) })),
+      },
+    },
+    numbers,
+  };
+}
+
+const unchanged = data => data.legs.map(leg => ({ leg, was: leg.number, points: data.points.filter(point => point.leg === leg.number) }));
+const stopById = (data, id) => data.stops.find(stop => stop.id === id);
+
+// A stop placed in a leg cuts it in two. Its dates are shared by the distances; its passages and
+// points go to the half they lie nearer.
+function insertStop(data, number, at) {
+  const index = data.legs.findIndex(leg => leg.number === number);
+  const leg = data.legs[index];
+  const [from, to] = [stopById(data, leg.from), stopById(data, leg.to)];
+  const stop = newStop(data.stops, at, STOP_NAMES.other);
+  const [a, b] = [dataStopAt(from), dataStopAt(to)];
+  const first = greatCircleNm(a, stop.at);
+  const share = first / (first + greatCircleNm(stop.at, b) || 1);
+  const cut = addDays(leg.start, Math.round(daysBetween(leg.start, leg.end) * share));
+  const nearFirst = at => segmentNm(at, a, stop.at) <= segmentNm(at, stop.at, b);
+  const passages = leg.manual?.passages ?? [];
+  const points = data.points.filter(point => point.leg === number);
+  const common = { workbookDistance: '', byDay: leg.byDay, mode: leg.mode };
+  const halves = [
+    { leg: { ...leg, ...common, title: `${dataStopName(from)} → ${stop.names[0]}`, to: stop.id, toName: '', end: cut,
+      manual: manualOf(passages.filter(nearFirst), leg.manual?.mode) }, was: null, points: points.filter(point => nearFirst(point.at)) },
+    { leg: { ...leg, ...common, title: `${stop.names[0]} → ${dataStopName(to)}`, from: stop.id, fromName: '', start: cut,
+      manual: manualOf(passages.filter(at => !nearFirst(at)), leg.manual?.mode) }, was: null, points: points.filter(point => !nearFirst(point.at)) },
+  ];
+  const legs = unchanged(data);
+  legs.splice(index, 1, ...halves);
+  const stops = [...data.stops];
+  stops.splice(stops.indexOf(to), 0, stop);
+  return rebuilt(data, stops, legs);
+}
+
+// A stop after the last one: a new leg, its dates proposed from the mean speed and two days in port.
+function appendStop(data, at) {
+  const last = data.legs.at(-1);
+  const from = stopById(data, last.to);
+  const stop = newStop(data.stops, at, STOP_NAMES.other);
+  const start = addDays(last.end, PROPOSED_STAY_DAYS);
+  const leg = { title: `${dataStopName(from)} → ${stop.names[0]}`, from: from.id, to: stop.id, fromName: '', toName: '', start,
+    end: addDays(start, proposedDays(greatCircleNm(dataStopAt(from), stop.at), data.boat?.sailKn ?? BOAT_DEFAULTS.sailKn)),
+    workbookDistance: '', mode: ROUTE_MODES.sea, byDay: false, manual: null };
+  return rebuilt(data, [...data.stops, stop], [...unchanged(data), { leg, was: null, points: [] }]);
+}
+
+// Whether a stop can go: between two legs, which become one, or at either end of the voyage, whose
+// leg goes with it. Never the voyage's last leg.
+function stopRemoval(data, id) {
+  if (data.legs.length < 2) return null;
+  const into = data.legs.findIndex(leg => leg.to === id);
+  const outOf = data.legs.findIndex(leg => leg.from === id);
+  if (into >= 0 && outOf === into + 1) return { merge: into };
+  if (into < 0 && outOf === 0) return { drop: 0 };
+  if (outOf < 0 && into === data.legs.length - 1) return { drop: into };
+  return null;
+}
+
+function removeStop(data, id) {
+  const removal = stopRemoval(data, id);
+  if (!removal) throw new Error('cette escale ne peut pas être retirée');
+  const legs = unchanged(data);
+  let dropped = null;
+  if ('drop' in removal) {
+    [dropped] = legs.splice(removal.drop, 1);
+  } else {
+    const [a, b] = legs.slice(removal.merge, removal.merge + 2);
+    const mode = a.leg.mode === b.leg.mode ? a.leg.mode : ROUTE_MODES.sea;
+    const passages = [...(a.leg.manual?.passages ?? []), ...(b.leg.manual?.passages ?? [])];
+    legs.splice(removal.merge, 2, {
+      leg: { ...a.leg, title: `${dataStopName(stopById(data, a.leg.from))} → ${dataStopName(stopById(data, b.leg.to))}`, to: b.leg.to,
+        toName: b.leg.toName, end: b.leg.end, workbookDistance: '', mode, byDay: a.leg.byDay && b.leg.byDay,
+        manual: manualOf(passages, a.leg.manual?.mode ?? b.leg.manual?.mode) },
+      was: null,
+      points: [...a.points, ...b.points],
+    });
+  }
+  const used = new Set(legs.flatMap(({ leg }) => [leg.from, leg.to]));
+  return { ...rebuilt(data, data.stops.filter(stop => used.has(stop.id)), legs), dropped: dropped && { number: dropped.was, points: dropped.points.length } };
+}
+
+// A voyage begun in the map: its title, its first day, its departure and its arrival; the trial boat.
+function newVoyageData(title, start, fromAt, toAt) {
+  const from = newStop([], fromAt, STOP_NAMES.first);
+  const to = newStop([from], toAt, STOP_NAMES.last);
+  return {
+    format: VOYAGE_FORMAT,
+    title,
+    source: { createdOn: new Date().toISOString().slice(0, 10) },
+    boat: { ...BOAT_DEFAULTS },
+    departureHourUtc: DEFAULT_DEPARTURE_HOUR,
+    stops: [from, to],
+    legs: [{ number: '01', title: `${from.names[0]} → ${to.names[0]}`, from: from.id, to: to.id, fromName: '', toName: '', start,
+      end: addDays(start, proposedDays(greatCircleNm(from.at, to.at), BOAT_DEFAULTS.sailKn)), workbookDistance: '',
+      mode: ROUTE_MODES.sea, byDay: false, manual: null }],
+    points: [],
+    wind: WIND_DEFAULTS,
+    computed: { routes: [], ranges: [], candidateRoutes: [] },
+  };
+}
