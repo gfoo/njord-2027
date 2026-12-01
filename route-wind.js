@@ -1,6 +1,6 @@
-// The wind along a route over a leg's dates in past years, from the viewer's browser: what
-// tools/wind_stats.py computes for the auto routes, here for a manual one. The settings (years,
-// margin, spacing, thresholds) are those of the routes file, so that the two compare.
+// The wind along a route over a leg's dates in past years, from the viewer's browser, for every
+// route of the voyage. The settings (years, margin, spacing, thresholds) are those of the voyage
+// file; the points and windows are those the former export used, so that its answers still serve.
 // Each point's hours are kept in the browser (store.js, `hours|…`), two bytes an hour.
 
 // Open-Meteo refuses a browser more than a few requests at once (« Too many concurrent requests »).
@@ -132,10 +132,11 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
   const aroundBoat = Array.from({ length: 16 }, () => ROUTE_WIND_BANDS_KN.map(() => 0).concat(0));
   // The share of the time the wind blows from each degree off the bow, with enough wind to sail.
   const offBow = new Array(90).fill(0);
-  // The same by whole knot of wind, and the points of sail by knot, as tools/wind_stats.py counts them.
+  // The same by whole knot of wind, and the points of sail by knot, as the former export counted them.
   const bins = () => new Array(SPEED_BINS).fill(0);
   const bySpeed = { close: bins(), reach: bins(), run: bins(), offBow: Array.from({ length: 90 }, bins) };
-  const closeByYear = Object.fromEntries(years.map(year => [year, bins()]));
+  // Each year by knot, for the worst of them: the boat's time and diesel change from one year to the next.
+  const yearly = Object.fromEntries(years.map(year => [year, { close: bins(), reach: bins(), run: bins() }]));
   jobs.forEach(({ year, point }, index) => {
     const hours = results[index];
     const share = point.weight / hours.length;
@@ -145,7 +146,7 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
       const kind = speed < t.lightKn ? 'light' : sail;
       const knots = Math.min(SPEED_BINS - 1, Math.floor(speed));
       bySpeed[sail][knots] += share;
-      if (sail === 'close') closeByYear[year][knots] += share;
+      yearly[year][sail][knots] += share;
       if (angle < 90) bySpeed.offBow[Math.floor(angle)][knots] += share;
       for (const counts of [totals, byYear[year]]) {
         counts[kind] += share;
@@ -171,7 +172,9 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
       reach: bySpeed.reach.map(value => value / totals.all),
       run: bySpeed.run.map(value => value / totals.all),
       offBow: bySpeed.offBow.map(knots => knots.map(value => value / totals.all)),
-      closeByYear: Object.fromEntries(years.map(year => [year, closeByYear[year].map(value => value / byYear[year].all)])),
+      closeByYear: Object.fromEntries(years.map(year => [year, yearly[year].close.map(value => value / byYear[year].all)])),
+      years: Object.fromEntries(years.map(year => [year, Object.fromEntries(['close', 'reach', 'run'].map(sail =>
+        [sail, yearly[year][sail].map(value => value / byYear[year].all)]))])),
     },
   };
 }

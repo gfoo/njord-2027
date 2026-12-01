@@ -136,3 +136,51 @@ const stopAt = (schedule, ms) => schedule.stops.find(([from, to]) => ms >= from 
 
 // The calendar days a leg spans, its first and last included.
 const daysSpanned = ({ departs, arrives }) => Math.floor(arrives / DAY_MS) - Math.floor(departs / DAY_MS) + 1;
+
+// The passage in each year of the wind's archive: the shares by knot of that year, the angles off
+// the bow scaled as its close-hauled hours are. Null when the wind has no years by knot.
+function passagesByYear(one, settings) {
+  const by = one.stats?.bySpeed;
+  if (!by?.years) return null;
+  return Object.entries(by.years).map(([year, shares]) => {
+    const scaled = by.offBow.map(knots => knots.map((value, k) => (by.close[k] ? value * shares.close[k] / by.close[k] : 0)));
+    const stats = { ...one.stats, bySpeed: { ...by, close: shares.close, reach: shares.reach, run: shares.run, offBow: scaled } };
+    return { year, ...passage({ ...one, stats }, settings) };
+  });
+}
+
+// The worst of the archive's years: the slowest for the time at sea, the one most under engine for
+// the diesel. A route in a straight line (a canal) has no years: its one passage. Null without wind.
+function worstPassage(one, settings) {
+  const years = passagesByYear(one, settings);
+  if (!years) {
+    const only = passage(one, settings);
+    return only && { hours: only.hours, litres: only.litres, hoursYear: null, litresYear: null, byYear: false };
+  }
+  const slowest = years.reduce((a, b) => (b.hours > a.hours ? b : a));
+  const thirstiest = years.reduce((a, b) => (b.litres > a.litres ? b : a));
+  return { hours: slowest.hours, litres: thirstiest.litres, hoursYear: slowest.year, litresYear: thirstiest.year, byYear: true };
+}
+
+// What the voyage needs between two stops where diesel, water or food can be had, leg by leg, at the
+// worst: legs as { days, litres, refill: { fuel, water, food } } where refill says what the arrival
+// stop gives (true, false or null for unknown, which counts as nothing). The voyage leaves full.
+function autonomyRun(legs, boat) {
+  const since = { fuel: 0, water: 0, food: 0 };
+  return legs.map(({ days, litres, refill }) => {
+    // A leg whose litres are unknown leaves the diesel unknown until the next refill.
+    since.fuel = since.fuel == null || litres == null ? null : since.fuel + litres;
+    since.water += days * (boat.crew ?? 0) * (boat.waterPerPersonL ?? 0);
+    since.food += days;
+    const need = { ...since };
+    for (const key of Object.keys(since)) if (refill[key] === true) since[key] = 0;
+    return {
+      need,
+      short: {
+        fuel: need.fuel != null && need.fuel > usableLitres(boat),
+        water: boat.waterL != null && boat.crew != null && boat.waterPerPersonL != null && need.water > boat.waterL,
+        food: boat.foodDays != null && need.food > boat.foodDays,
+      },
+    };
+  });
+}

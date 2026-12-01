@@ -9,10 +9,14 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="xlsx.js"></script>
+  <script src="voyage-file.js"></script>
   <script src="routes-file.js"></script>
   <script src="store.js"></script>
   <script src="weather.js"></script>
   <script src="sea-route.js"></script>
+  <script src="zone-range.js"></script>
+  <script src="coast-mask.js"></script>
+  <script src="places.js"></script>
   <script src="depth-grid.js"></script>
   <script src="route-wind.js"></script>
   <script src="route-currents.js"></script>
@@ -21,7 +25,7 @@
   <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"
           integrity="sha384-oiKvfHOCwLd5BVeyS4Zc1WW9KNRFXyXCkijYVrNbvw6BzoPFC+HiHzZi8FlRAvQ3" crossorigin="anonymous"></script>
   <style>
-    :root { --route: #1d4e89; --trial: #a855f7; --trial-text: #7d3c98; --trial-land: #c0392b; --line: #d6dde6; --watch: #a8730c; --watch-text: #7a5205; --watch-danger: #d32f2f; --watch-warning: #fbc02d; --watch-info: #1565c0; --watch-ink: #1a1a1a; --isobath: #37474f; --isobath-5: #003c30; --isobath-10: #1f7f75; --isobath-20: #5fb3a8; }
+    :root { --route: #1d4e89; --trial: #a855f7; --trial-text: #7d3c98; --trial-land: #c0392b; --line: #d6dde6; --watch: #a8730c; --watch-text: #7a5205; --watch-danger: #d32f2f; --watch-warning: #fbc02d; --watch-info: #1565c0; --watch-ink: #1a1a1a; --isobath: #37474f; --isobath-5: #003c30; --isobath-10: #1f7f75; --isobath-20: #5fb3a8; --zone: #2e7d32; --zone-text: #1b5e20; }
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; color: #1d2b3a; }
     button { font: inherit; }
@@ -224,6 +228,35 @@
     .watch-form .check { display: flex; gap: 6px; align-items: baseline; }
     .watch-form .kinds { display: flex; flex-wrap: wrap; gap: 0 10px; }
     .watch-form select { display: block; margin-top: 2px; font: inherit; font-size: 13px; }
+    .stops { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--zone); background: #f3f8f3; }
+    .stops h3 { margin-top: 0; color: var(--zone-text); }
+    .stop-box { margin: 6px 0 10px; }
+    .stop-box h4 { margin: 4px 0; font-size: 13px; }
+    .stop-box select, .stop-box input[type="date"] { font: inherit; font-size: 12px; }
+    .stop-box .kinds { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; }
+    .stop-box .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+    .stop-box button { padding: 3px 9px; border: 1px solid var(--zone); border-radius: 3px; background: #fff; color: var(--zone-text); font-size: 12px; cursor: pointer; }
+    .stop-box ol { margin: 4px 0; padding: 0; list-style: none; }
+    .stop-box li { margin-bottom: 6px; }
+    .stop-box .check { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+    .stop-box .osm-found ol { max-height: 180px; overflow-y: auto; }
+    .stop-box .osm-found li { margin-bottom: 2px; }
+    .stop-box input[type="text"].s-source { width: 70%; }
+    .candidate { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 2px solid var(--zone);
+      border-radius: 50%; background: #fff; color: var(--zone-text); font-size: 10px; font-weight: 700; line-height: 1; }
+    .candidate.chosen { background: var(--zone); color: #fff; }
+    .candidate.open { cursor: grab; box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.35); }
+    .zone-point { box-sizing: border-box; border: 2px solid #fff; border-radius: 2px; background: var(--zone); box-shadow: 0 0 0 1px var(--zone); cursor: grab; }
+    .range-text { color: #555; font-size: 11px; }
+    .tl-range { position: absolute; top: 31px; height: 0; border-top: 1.5px solid #1d2b3a; pointer-events: none; }
+    .tl-range::before, .tl-range::after { content: ''; position: absolute; top: -4px; width: 0; height: 7px; border-left: 1.5px solid #1d2b3a; }
+    .tl-range::before { left: 0; }
+    .tl-range::after { right: 0; }
+    .tl-range.upper { top: 27px; }
+    .tl-range.lower { top: 37px; }
+    .tl-key.range::before { height: 0; border-top: 1.5px solid #1d2b3a; background: none; }
+    .autonomy-table td:nth-child(6) { text-align: left; white-space: normal; }
+    .leg-worst { margin-top: 8px; }
     .leg-number {
       display: flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box;
       width: 22px; height: 22px; border: 2px solid var(--route); border-radius: 50%;
@@ -238,7 +271,7 @@
     <div class="file-box">
       <span class="name"></span><span class="state" hidden>modifié</span>
       <button type="button" class="open quiet">Ouvrir…</button>
-      <input type="file" class="file-input" accept=".xlsx" hidden>
+      <input type="file" class="file-input" accept=".json,.xlsx" hidden>
       <button type="button" class="save">Enregistrer</button>
       <button type="button" class="site quiet" hidden>Fichier du site</button>
     </div>
@@ -252,14 +285,16 @@
         <div class="tl-track" tabindex="0" aria-label="Frise du voyage : glisser, molette ou flèches pour changer de date"></div>
       </div>
     </div>
-    <aside class="side"><h2>Chargement du fichier de parcours…</h2></aside>
+    <aside class="side"><h2>Chargement du voyage…</h2></aside>
   </main>
   <div class="rose-tip" hidden></div>
   <div class="why-tip" hidden></div>
   <script>
-    // Written by ./update.sh beside the site, with the coast mask it goes with.
-    const SITE_FILE_URL = 'parcours.xlsx';
-    const KEPT_FILE = 'routes-file';
+    // The voyage the site shows, beside the page.
+    const SITE_FILE_URL = 'NJORD_2027.voyage.json';
+    const KEPT_FILE = 'voyage-file';
+    // What an earlier page kept in the browser: a routes file (.xlsx) and its unsaved changes.
+    const OLD_KEPT_FILE = 'routes-file';
     const cssColor = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const ROUTE_COLOR = cssColor('--route');
     const TRIAL_COLOR = cssColor('--trial');
@@ -400,7 +435,9 @@
       box.innerHTML =
         `<div><svg viewBox="0 0 28 12"><line class="route" x1="0" y1="6" x2="28" y2="6"/></svg><span class="route-label">Parcours auto</span></div>` +
         `<div class="trial-legend" hidden><svg viewBox="0 0 28 12"><line class="manual" x1="0" y1="6" x2="28" y2="6"/></svg>Parcours manuel : passages posés à la main</div>` +
-        `<div><svg viewBox="0 0 28 12"><circle class="port" cx="14" cy="6" r="5"/></svg>Port (cliquer : ses dates)</div>` +
+        `<div><svg viewBox="0 0 28 12"><circle class="port" cx="14" cy="6" r="5"/></svg>Escale fixe (cliquer : ses dates)</div>` +
+        `<div class="zone-legend" hidden><svg viewBox="0 0 28 12"><rect x="2" y="1" width="24" height="10" fill="none" stroke="${cssColor('--zone')}" ` +
+        `stroke-width="2" stroke-dasharray="4 3"/></svg>Zone d'escale, sa référence en blanc, ses candidats P, M, ⚓</div>` +
         `<div class="watch-legend" hidden>${WATCH_LEVELS.map(level =>
           `<span>${watchMarkHtml({ type: 'Autre', level, recheck: false }, 16)}${level}</span>`).join('')}</div>` +
         `<div class="watch-legend" hidden>Points de vigilance : cliquer pour le détail ; « ? », à revérifier</div>` +
@@ -457,19 +494,20 @@
 
 
     let file = null;
-    let fileBytes = null;
+    // The file on disk « Enregistrer » writes again, where the browser allows it (Chrome).
+    let fileHandle = null;
     // 'site' (its copy beside the page), 'opened' (« Ouvrir… ») or 'saved' (« Enregistrer »).
     let fileOrigin = 'site';
     let modified = false;
-    let siteFile = null;
-    let siteBytes = null;
+    // The site's voyage file as read, parsed afresh whenever it is shown again.
+    let siteData = null;
     let windStats = null;
     let trialSpeed = 5;
     // How close to the wind the boat sails, in degrees: closer than that, it tacks.
     let pointingDeg = 45;
-    // The hour each leg leaves on its planned day, in UTC: a setting of the routes file.
+    // The hour each leg leaves on its planned day, in UTC: a setting of the voyage file.
     let departureHour = DEFAULT_DEPARTURE_HOUR;
-    // The boat under engine (routes-file.js, BOAT_DEFAULTS), and the legs sailed by day only.
+    // The boat (voyage-file.js, BOAT_DEFAULTS), and the legs sailed by day only.
     let boat = { ...BOAT_DEFAULTS };
     let dayLegs = new Set();
     let allBounds = null;
@@ -483,8 +521,12 @@
     let shownRoute = null;
     let editing = null;
     let trialMessage = '';
-    let coastMask;
+    let coastMask = null;
     let coast = null;
+    // What the page computed beside the routes, by what it was computed for: the ranges over the
+    // zones (rangeKey), and each candidate's legs (candidateKey).
+    const rangeCache = new Map();
+    const candidateCache = new Map();
 
     // The points of vigilance, by leg, in the file's order: what to watch at a place of the leg.
     const watchPoints = new Map();
@@ -511,72 +553,91 @@
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
 
-    const manualOf = parsed => Object.fromEntries(parsed.routes.filter(route => route.name === ROUTE_NAMES.manual)
-      .map(route => [route.leg['Étape'], { mode: route.mode, passages: route.passages }]));
-    const watchOf = parsed => parsed.watch.reduce((byLeg, { leg, ...point }) =>
-      ({ ...byLeg, [leg]: [...(byLeg[leg] ?? []), point] }), {});
     // A point as the file and the browser's storage keep it, without its place on the map.
     const plainPoint = ({ at, type, level, title, note, source, recheck }) =>
       ({ at: [at.lat, at.lng], type, level, title, note, source, recheck });
 
-    // A file read, or the state the browser kept of one, replaces what the map shows.
-    function useFile(parsed, bytes, { origin, manual = manualOf(parsed), watch = watchOf(parsed), speed = parsed.speed, pointing = parsed.pointing,
-      departure = parsed.departure, boat: engine = parsed.boat, dayLegs: byDay = parsed.dayLegs, changed = false }) {
+    // A voyage read (readVoyage) replaces what the map shows. handle: the file on disk that
+    // « Enregistrer » writes again, where the browser allows it.
+    function useFile(parsed, { origin, changed = false, handle = null }) {
       stopEditing();
+      stopZoneEditing();
       closeWatch();
+      closeCandidate();
       watchPoints.clear();
-      for (const [key, list] of Object.entries(watch)) {
-        if (parsed.legs.some(leg => leg['Étape'] === key)) {
-          watchPoints.set(key, list.map(point => ({ ...WATCH_DEFAULTS, ...point, at: L.latLng(point.at) })));
-        }
+      for (const { leg, ...point } of parsed.watch) {
+        watchPoints.set(leg, [...(watchPoints.get(leg) ?? []), { ...point, at: L.latLng(point.at) }]);
       }
       trials.forEach(trial => { trial.line.remove(); trial.markers.remove(); });
       trials.clear();
       file = parsed;
-      fileBytes = bytes;
+      fileHandle = handle;
       fileOrigin = origin;
       modified = changed;
       windStats = parsed.wind;
-      trialSpeed = speed;
-      pointingDeg = pointing;
-      departureHour = departure ?? DEFAULT_DEPARTURE_HOUR;
-      boat = { ...BOAT_DEFAULTS, ...engine };
-      dayLegs = new Set(byDay);
+      trialSpeed = parsed.speed;
+      pointingDeg = parsed.pointing;
+      departureHour = parsed.departure;
+      boat = { ...parsed.boat };
+      dayLegs = new Set(parsed.dayLegs);
+      rangeCache.clear();
+      parsed.ranges.forEach(({ key, ...result }) => rangeCache.set(key, { result }));
+      candidateCache.clear();
+      parsed.candidateRoutes.forEach(({ key, nm }) => candidateCache.set(key, { nm }));
       for (const route of parsed.routes) {
-        if (route.name === ROUTE_NAMES.manual && route.stats) manualWinds.set(route.stats.fingerprint, { stats: route.stats });
+        if (route.name === ROUTE_NAMES.manual && route.stats) manualWinds.set(routeFingerprint(route.leg, route.mode, route.passages), { stats: route.stats });
       }
       drawFile();
-      for (const [key, { mode, passages }] of Object.entries(manual)) {
-        const route = legRoutes.get(key);
-        if (route && passages.length) placePassages(route, passages.map(([lat, lon]) => L.latLng(lat, lon)), mode);
+      for (const leg of parsed.legs) {
+        if (leg.manual) placePassages(legRoutes.get(leg['Étape']), leg.manual.passages.map(([lat, lon]) => L.latLng(lat, lon)), leg.manual.mode);
       }
-      if (trials.size) loadCoastMask();
+      // The mask's region follows the voyage.
+      coastMask = null;
+      coast = null;
+      loadCoastMask();
       showFileBar();
       keep();
       showView();
       scheduleTimeline();
     }
 
-    // The browser keeps the file worked on, so that a reload finds it; the site's copy unchanged
-    // needs no keeping, and a newer one then shows at once.
-    function keep() {
-      if (fileOrigin === 'site' && !modified) {
-        storeDelete(KEPT_FILE);
-        return;
-      }
-      storeSet(KEPT_FILE, {
-        bytes: fileBytes,
-        origin: fileOrigin,
-        changed: modified,
-        speed: trialSpeed,
-        pointing: pointingDeg,
-        departure: departureHour,
-        boat,
-        dayLegs: [...dayLegs],
-        manual: Object.fromEntries([...trials].map(([key, trial]) =>
+    // What the file holds now, for « Enregistrer », the browser's copy and an import.
+    function currentState() {
+      const routes = [...legRoutes.values()];
+      const liveRanges = new Set(routes.flatMap(route => routeList(route).map(one => rangeKey(route, one))).filter(Boolean));
+      const liveCandidates = new Set(file.stops.flatMap(stop => stop.candidates.flatMap(candidate => candidateKeys(stop, candidate))));
+      return {
+        title: file.title,
+        source: file.source,
+        stops: file.stops,
+        legs: file.legs,
+        manual: new Map([...trials].filter(([, trial]) => trial.points.length).map(([key, trial]) =>
           [key, { mode: trial.mode, passages: trial.points.map(({ lat, lng }) => [lat, lng]) }])),
-        watch: Object.fromEntries([...watchPoints].map(([key, list]) => [key, list.map(plainPoint)])),
-      });
+        dayLegs,
+        points: file.legs.flatMap(leg => (watchPoints.get(leg['Étape']) ?? []).map(point => ({ leg: leg['Étape'], ...plainPoint(point) }))),
+        boat: { ...boat, sailKn: trialSpeed, pointingDeg },
+        departure: departureHour,
+        wind: windStats,
+        routes: routesToSave(),
+        ranges: [...rangeCache].filter(([key, entry]) => entry.result && liveRanges.has(key)).map(([key, { result }]) => ({ key, ...result })),
+        candidateRoutes: [...candidateCache].filter(([key, entry]) => entry.nm != null && liveCandidates.has(key))
+          .map(([key, { nm }]) => ({ key, nm: Math.round(nm * 10) / 10 })),
+      };
+    }
+
+    // The browser keeps the voyage worked on, so that a reload finds it; the site's copy unchanged
+    // needs no keeping, and a newer one then shows at once. Written a moment after the last change:
+    // a field typed in changes it at every key.
+    let keepQueued = null;
+    function keep() {
+      clearTimeout(keepQueued);
+      keepQueued = setTimeout(() => {
+        if (fileOrigin === 'site' && !modified) {
+          storeDelete(KEPT_FILE);
+          return;
+        }
+        storeSet(KEPT_FILE, { data: voyageData(currentState()), name: file.name, origin: fileOrigin, changed: modified, handle: fileHandle });
+      }, 300);
     }
 
     function markModified() {
@@ -589,15 +650,13 @@
       const box = bar.querySelector('.file-box');
       const origin = { site: 'fichier du site', opened: 'ouvert', saved: 'enregistré' }[fileOrigin];
       box.querySelector('.name').textContent = `${file.name} · ${origin}`;
-      box.querySelector('.name').title = `Tiré du tableur ${file.workbook}` +
-        (siteFile && siteFile.version > file.version ? `. Le site a une version plus récente : ${siteFile.name}` : '');
+      box.querySelector('.name').title = file.source.workbook ? `Étapes, dates et ports tirés du tableur ${file.source.workbook}` : '';
       box.querySelector('.state').hidden = !modified;
       box.querySelector('.save').disabled = !modified;
-      box.querySelector('.save').title = modified
-        ? `Télécharger ${routesFileName(file.version + 1)}, à déposer dans le dossier NJORD_2027 du Drive` : 'Rien à enregistrer';
+      box.querySelector('.save').title = modified ? `Enregistrer ${file.name}` : 'Rien à enregistrer';
       box.querySelector('.site').hidden = fileOrigin === 'site' && !modified;
       bar.querySelector('.title').textContent = file.title;
-      document.title = `${file.title} — parcours`;
+      document.title = `${file.title} — voyage`;
     }
 
     // A button that drops unsaved changes asks a second click first.
@@ -619,6 +678,26 @@
       });
     }
 
+    // « Ouvrir… » takes a voyage file; the owner's workbook, imported into the voyage shown; or an
+    // old routes file, turned into a voyage file.
+    async function openChosen(chosen) {
+      if (/\.json$/i.test(chosen.name)) {
+        useFile(readVoyage(JSON.parse(await chosen.text()), chosen.name), { origin: 'opened' });
+        return `${chosen.name} ouvert.`;
+      }
+      const buffer = await chosen.arrayBuffer();
+      const book = await openXlsx(buffer);
+      if (book.sheets.has(WORKBOOK_SHEET)) {
+        const { data, dropped } = voyageFromWorkbook(book, chosen.name, currentState());
+        useFile(readVoyage(data, file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+        return `Tableur ${chosen.name} importé dans le voyage : étapes, dates et ports mis à jour ; zones, candidats, parcours ` +
+          `manuels, points et réglages gardés${dropped.length ? `. Étapes absentes du tableur, retirées : ${dropped.join(', ')}` : ''}.`;
+      }
+      const name = chosen.name.replace(/\.xlsx$/i, '.voyage.json');
+      useFile(readVoyage(voyageFromRoutesFile(await readRoutesFile(buffer)), name), { origin: 'opened', changed: true });
+      return `${chosen.name}, un ancien fichier de parcours, ouvert comme fichier de voyage : « Enregistrer » l'écrit en ${name}.`;
+    }
+
     const fileInput = bar.querySelector('.file-input');
     guarded(bar.querySelector('.open'), () => fileInput.click());
     fileInput.addEventListener('change', async () => {
@@ -626,51 +705,75 @@
       fileInput.value = '';
       if (!chosen) return;
       try {
-        const bytes = await chosen.arrayBuffer();
-        useFile(await readRoutesFile(bytes), bytes, { origin: 'opened' });
-        showMessage(`${chosen.name} ouvert.`);
+        showMessage(await openChosen(chosen));
       } catch (error) {
         showMessage(`${chosen.name} refusé : ${error.message}.`, 'error');
       }
     });
     guarded(bar.querySelector('.site'), () => {
-      useFile(siteFile, siteBytes, { origin: 'site' });
-      showMessage(`Retour au fichier du site, ${siteFile.name}.`);
+      useFile(readVoyage(structuredClone(siteData), SITE_FILE_URL), { origin: 'site' });
+      showMessage(`Retour au fichier du site, ${SITE_FILE_URL}.`);
     });
 
-    // Each leg's auto route, and its manual one when it has one, with the wind each carries.
+    // Each leg's auto route once computed, and its manual one once drawn by sea, with their wind.
     function routesToSave() {
       return [...legRoutes.values()].flatMap(route => {
+        const list = route.auto.pending ? [] : [route.auto];
         const trial = trials.get(legKey(route));
-        if (!trial) return [route.auto];
-        return [route.auto, {
-          leg: route.leg,
-          name: ROUTE_NAMES.manual,
-          mode: trial.mode,
-          passages: trial.points.map(({ lat, lng }) => [lat, lng]),
-          path: trial.path,
-          nm: pathNm(trial.path),
-          stats: manualWinds.get(manualKey(route))?.stats ?? null,
-        }];
+        if (trial?.points.length && trial.path && (coast || trial.mode === ROUTE_MODES.straight)) {
+          list.push({
+            leg: route.leg,
+            name: ROUTE_NAMES.manual,
+            mode: trial.mode,
+            passages: trial.points.map(({ lat, lng }) => [lat, lng]),
+            path: trial.path,
+            nm: pathNm(trial.path),
+            stats: manualWinds.get(manualKey(route))?.stats ?? null,
+          });
+        }
+        return list;
       });
     }
 
-    bar.querySelector('.save').addEventListener('click', async () => {
+    // Written again in place where the browser allows it (Chrome: the file chosen once), otherwise
+    // downloaded.
+    async function saveFile() {
       stopEditing();
+      stopZoneEditing();
       closeWatch();
+      closeCandidate();
+      const text = `${voyageText(voyageData(currentState()))}\n`;
+      const saved = name => {
+        file.name = name;
+        fileOrigin = 'saved';
+        modified = false;
+        showFileBar();
+        keep();
+      };
       try {
-        const watch = file.legs.flatMap(leg => (watchPoints.get(leg['Étape']) ?? []).map(point => ({ leg: leg['Étape'], ...plainPoint(point) })));
-        const { name, bytes } = await writeRoutesFile(file, { routes: routesToSave(), speed: trialSpeed, pointing: pointingDeg, departure: departureHour, watch,
-          boat, dayLegs: [...dayLegs].sort() });
-        download(name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-        useFile(await readRoutesFile(bytes.buffer), bytes.buffer, { origin: 'saved' });
-        showMessage(`${name} téléchargé. Déposé dans le dossier NJORD_2027 du Drive, il est repris par le prochain ./update.sh, ` +
-          `qui calcule ce qui manque (le vent d'un parcours manuel pas encore calculé, par exemple).`);
+        const handle = fileHandle ?? (window.showSaveFilePicker ? await window.showSaveFilePicker({
+          suggestedName: file.name,
+          types: [{ description: 'Fichier de voyage', accept: { 'application/json': ['.json'] } }],
+        }) : null);
+        if (handle && (await handle.requestPermission?.({ mode: 'readwrite' }) ?? 'granted') === 'granted') {
+          const writable = await handle.createWritable();
+          await writable.write(text);
+          await writable.close();
+          fileHandle = handle;
+          saved(handle.name);
+          showMessage(`${handle.name} enregistré.`);
+          return;
+        }
       } catch (error) {
-        showMessage(`Enregistrement impossible : ${error.message}.`, 'error');
+        if (error.name === 'AbortError') return;
       }
-    });
+      download(file.name, new Blob([text], { type: 'application/json' }));
+      saved(file.name);
+      showMessage(`${file.name} téléchargé.`);
+    }
 
+    bar.querySelector('.save').addEventListener('click', () => saveFile().catch(error =>
+      showMessage(`Enregistrement impossible : ${error.message}.`, 'error')));
 
     const legKey = route => route.leg['Étape'];
     const straightMode = route => (trials.get(legKey(route))?.mode ?? route.auto.mode) === ROUTE_MODES.straight;
@@ -680,28 +783,29 @@
       legRoutes.clear();
       shownRoute = null;
       const bounds = L.latLngBounds([]);
-      // One marker per position: a port where one leg ends and the next starts is drawn once, with
-      // every name the workbook gives it.
-      const ports = new Map();
-      const visit = (at, name, line) => {
-        const port = ports.get(String(at)) ?? ports.set(String(at), { at, names: [], lines: [] }).get(String(at));
-        if (!port.names.includes(name)) port.names.push(name);
-        port.lines.push(line);
-      };
       file.legs.forEach(leg => {
         const ends = [leg['Position embarquement'], leg['Position débarquement']];
-        // A file edited by hand may have lost a leg's auto route: drawn straight until ./update.sh computes it.
-        const auto = file.routes.find(one => one.leg === leg && one.name === ROUTE_NAMES.auto) ??
-          { leg, name: ROUTE_NAMES.auto, mode: ROUTE_MODES.straight, passages: [], path: ends, nm: null, stats: null, missing: true };
-        auto.path ??= ends;
-        auto.nm ??= pathNm(auto.path);
-        const line = L.polyline(auto.path, {
+        let auto = file.routes.find(one => one.leg === leg && one.name === ROUTE_NAMES.auto);
+        if (!auto) {
+          auto = { leg, name: ROUTE_NAMES.auto, mode: leg.mode, passages: [], path: null, nm: null, stats: null };
+          file.routes.push(auto);
+        }
+        // A canal is joined straight; a leg by sea without its route is drawn straight, dashed, until
+        // the page has computed it (sea-worker.js).
+        if (!auto.path && auto.mode === ROUTE_MODES.straight) {
+          Object.assign(auto, { path: ends, nm: pathNm(ends), pathFor: pathFingerprint(leg, auto.mode, []) });
+        }
+        auto.pending = !auto.path;
+        const path = auto.path ?? ends;
+        auto.nm ??= pathNm(path);
+        const line = L.polyline(path, {
           color: ROUTE_COLOR,
           weight: 3,
+          dashArray: auto.pending ? '4 6' : null,
           // The leg handles its own clicks: the map's handler is for passages.
           bubblingMouseEvents: false,
         }).addTo(drawn);
-        const route = { leg, auto, path: auto.path, ends, line };
+        const route = { leg, auto, path, ends, line };
         legRoutes.set(leg['Étape'], route);
         line.bindTooltip(() => `<b>Étape ${escapeHtml(leg['Étape'])} · ${escapeHtml(leg['Zone / itinéraire'])}</b><br>` +
           `${escapeHtml(formatDate(leg['Départ prévu']))} → ${escapeHtml(formatDate(leg['Arrivée prévue']))}<br>` +
@@ -711,29 +815,12 @@
         route.number = L.marker(line.getCenter(), {
           icon: L.divIcon({ className: 'leg-number', html: escapeHtml(leg['Étape']), iconSize: [22, 22] }),
           title: `Étape ${leg['Étape']}`,
-        }).on('click', () => (editing || placing ? null : goTo(route))).addTo(drawn);
-        visit(ends[0], leg['Embarquement hypothétique'],
-          `Départ ${escapeHtml(formatDate(leg['Départ prévu']))} (étape ${escapeHtml(leg['Étape'])})`);
-        visit(ends[1], leg['Débarquement hypothétique'],
-          `Arrivée ${escapeHtml(formatDate(leg['Arrivée prévue']))} (étape ${escapeHtml(leg['Étape'])})`);
+        }).on('click', () => (editing || placing || zoneEditing || candidatePlacing ? null : goTo(route))).addTo(drawn);
       });
-      ports.forEach(({ at, names, lines }) => {
-        L.circleMarker(at, {
-          radius: 6, color: ROUTE_COLOR, weight: 2, fillColor: ROUTE_COLOR, fillOpacity: 1,
-          // A click on a port opens its dates, not a leg.
-          bubblingMouseEvents: false,
-        })
-          .bindTooltip(escapeHtml(names[0]), { permanent: true, direction: 'right', className: 'port-label' })
-          .bindPopup([...names.map(name => `<b>${escapeHtml(name)}</b>`), ...lines].join('<br>'))
-          // A point placed on a port takes the port's own position.
-          .on('click', event => placing && (placeWatchPoint(L.latLng(at)), event.target.closePopup()))
-          .addTo(drawn);
-      });
+      file.stops.forEach(stop => stopZone(stop) && bounds.extend(stopZone(stop)));
+      drawStops();
       allBounds = bounds;
-      const label = document.querySelector('.legend .route-label');
-      label.textContent = `Parcours auto : calculé, pas une route de navigation`;
-      label.title = `Le plus court chemin en mer, à ${file.coast.coastDistanceNm} NM des côtes quand c'est possible ` +
-        `(côtes : ${file.coast.coastline}).`;
+      document.querySelector('.legend .zone-legend').hidden = file.stops.every(stop => stop.fixed);
       bar.querySelector('.stages').innerHTML =
         `<button type="button" class="tab voyage" data-leg="">Voyage</button>` +
         file.legs.map(leg => `<button type="button" class="tab" data-leg="${escapeHtml(leg['Étape'])}" ` +
@@ -778,10 +865,14 @@
     function showVoyage() {
       stopEditing();
       closeWatch();
+      stopZoneEditing();
+      closeCandidate();
       shownRoute = null;
       legHighlight.remove();
       statsPoints.remove();
       currentMarkers.clearLayers();
+      rangeLayer.clearLayers();
+      osmLayer.clearLayers();
       fadeOthers();
       markTabs();
       renderVoyage();
@@ -792,14 +883,21 @@
     function showLeg(route) {
       if (editing && editing !== route) stopEditing();
       if (placing !== route && watchLeg() !== route) closeWatch();
+      const ends = [route.leg.from, route.leg.to];
+      if (zoneEditing && !ends.includes(zoneEditing)) stopZoneEditing();
+      if (candidatePlacing && !ends.includes(candidatePlacing)) closeCandidate();
       shownRoute = route;
       fadeOthers();
       markTabs();
       legHighlight.setLatLngs(highlightPaths(route)).addTo(map).bringToBack();
       if (trials.has(legKey(route)) && !editing) manualWind(route);
+      autoWind(route);
       renderLeg(route);
+      drawRangeLines(route);
+      drawOsm();
       side.scrollTop = 0;
-      map.fitBounds(L.latLngBounds(highlightPaths(route).flat()), { padding: [40, 40], maxZoom: 9 });
+      map.fitBounds(L.latLngBounds([...highlightPaths(route).flat(), ...[route.leg.from, route.leg.to].flatMap(stop => stopZone(stop) ?? [])]),
+        { padding: [40, 40], maxZoom: 9 });
     }
 
     // Each of a leg's routes with its length and its wind, the auto route first.
@@ -837,7 +935,9 @@
       (pass.litres > usableLitres(boat) ? `<span class="${warn}">${whole(`${Math.round(pass.litres)} L`)}</span>` : whole(`${Math.round(pass.litres)} L`));
 
     const field = (key, value, min, max, step) =>
-      `<input type="number" data-boat="${key}" min="${min}" max="${max}" step="${step}" value="${value}">`;
+      `<input type="number" data-boat="${key}" min="${min}" max="${max}" step="${step}" value="${value ?? ''}">`;
+    // Settings that may stay empty: unknown until the owner says.
+    const OPTIONAL_SETTINGS = ['waterL', 'crew', 'waterPerPersonL', 'foodDays'];
     const paceHtml = () => `<div class="pace">` +
       `<div><b>Voile</b> ${field('speed', trialSpeed, 1, 15, 0.5)} nd · remonte au vent jusqu'à ${field('pointing', pointingDeg, 30, 70, 5)}° · ` +
       `au près : <select data-boat="upwind">${UPWIND_CHOICES.map(choice => `<option value="${choice}"${boat.upwind === choice ? ' selected' : ''}>` +
@@ -845,6 +945,9 @@
       `<div><b>Moteur</b> sous ${field('motorKn', boat.motorKn, 0, 15, 1)} nd de vent, à ${field('motorSpeedKn', boat.motorSpeedKn, 1, 15, 0.5)} nd, ` +
       `${field('litresPerHour', boat.litresPerHour, 0, 50, 0.5)} L/h${why('boat')}</div>` +
       `<div><b>Gasoil</b> réservoir ${field('tankL', boat.tankL, 0, 5000, 10)} L, réserve ${field('reservePct', boat.reservePct, 0, 90, 5)} %</div>` +
+      `<div><b>Vivres et eau</b> ${field('crew', boat.crew, 1, 20, 1)} à bord, eau ${field('waterL', boat.waterL, 0, 5000, 10)} L, ` +
+      `${field('waterPerPersonL', boat.waterPerPersonL, 0, 50, 0.5)} L par personne et par jour · vivres pour ` +
+      `${field('foodDays', boat.foodDays, 0, 120, 1)} j · au pire, ${field('waitDays', boat.waitDays, 0, 30, 1)} j d'attente${why('autonomy')}</div>` +
       `<div><b>Départ</b> à ${field('departure', departureHour, 0, 23, 1)} h UTC</div></div>`;
 
     // A value is taken only within its field's range, a whole number where the step is 1.
@@ -852,7 +955,9 @@
       box.querySelectorAll('.pace [data-boat]').forEach(input => input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
         const key = input.dataset.boat;
         let value = input.value;
-        if (input.tagName !== 'SELECT') {
+        if (input.tagName !== 'SELECT' && input.value === '' && OPTIONAL_SETTINGS.includes(key)) {
+          value = null;
+        } else if (input.tagName !== 'SELECT') {
           value = Number(input.value);
           const outside = value < Number(input.min) || value > Number(input.max);
           if (input.value === '' || outside || (input.step === '1' && !Number.isInteger(value))) return;
@@ -870,12 +975,20 @@
     function updateFigures() {
       scheduleTimeline();
       if (!shownRoute) {
-        side.querySelector('.voyage-figures').innerHTML = voyageTableHtml();
+        const box = side.querySelector('.voyage-figures');
+        if (!box) return;
+        box.innerHTML = voyageTableHtml();
+        side.querySelector('.autonomy').innerHTML = autonomyHtml();
         listenVoyageRows();
         return;
       }
       const figures = side.querySelector('.wind-figures');
       if (figures) figures.innerHTML = windTableHtml(shownRoute);
+      const worstBox = side.querySelector('.leg-worst');
+      if (worstBox) worstBox.innerHTML = legWorstHtml(shownRoute);
+      const distances = side.querySelector('.leg-distances');
+      if (distances) distances.innerHTML = legDistances(shownRoute);
+      showStopsPanel();
       const trialFiguresBox = side.querySelector('.trial .figures');
       if (trialFiguresBox) trialFiguresBox.innerHTML = trialFigures(shownRoute);
     }
@@ -884,25 +997,30 @@
       const lines = (list, value) => list.map(one => `<div class="${one.manual ? 'manual-text' : ''}">${value(one)}</div>`).join('');
       const rows = [...legRoutes.values()].map(route => {
         const { leg } = route;
-        const list = timedList(route);
+        const list = timedList(route).map(one => ({ ...one, ranged: rangeTiming(route, one, plannedDeparture(leg)) }));
         const byDay = dayLegs.has(legKey(route));
-        const duration = one => (one.rough ? 'vent à calculer' : whole(formatHours(one.hours)) +
-          (byDay ? `<span class="small"> · ${whole('de jour')}, ${whole(`${daysSpanned(one.schedule)} j`)}</span>` : ''));
+        const span = schedule => (schedule.arrives - schedule.departs) / HOUR;
+        const rangeLine = text => `<div class="range-text">${whole(text)}</div>`;
+        const duration = one => (one.rough ? (route.auto.pending && !one.manual ? 'parcours en calcul' : 'vent à calculer') : whole(formatHours(one.hours)) +
+          (byDay ? `<span class="small"> · ${whole('de jour')}, ${whole(`${daysSpanned(one.schedule)} j`)}</span>` : '') +
+          (one.ranged ? rangeLine(`${formatHours(span(one.ranged.short))} – ${formatHours(span(one.ranged.long))}`) : ''));
         const atSea = one => {
           if (one.rough) return '—';
           const share = `${Math.round((one.hours / plannedHours(leg)) * 100)} %`;
           return one.hours > plannedHours(leg) ? `<span class="late">${share}</span>` : share;
         };
+        const signedHours = left => (left >= 0 ? `+${formatHours(left)}` : `<span class="late">−${formatHours(left)}</span>`);
         const margin = one => {
           if (one.rough) return '—';
-          const left = marginHours(leg, one);
-          return left >= 0 ? `+${formatHours(left)}` : `<span class="late">−${formatHours(left)}</span>`;
+          return signedHours(marginHours(leg, one)) +
+            (one.ranged ? `<div class="range-text">au pire ${signedHours(plannedHours(leg) - span(one.ranged.long))}</div>` : '');
         };
         return `<tr data-leg="${escapeHtml(leg['Étape'])}" tabindex="0">` +
           `<td class="leg">${escapeHtml(leg['Étape'])}</td>` +
           `<td>${escapeHtml(leg['Zone / itinéraire'])}<div class="small">${escapeHtml(formatDate(leg['Départ prévu'], {}))} → ` +
           `${escapeHtml(formatDate(leg['Arrivée prévue'], {}))}</div></td>` +
-          `<td>${lines(list, one => `${Math.round(one.nm)} NM`)}</td>` +
+          `<td>${lines(list, one => `${Math.round(one.nm)} NM` +
+            (one.ranged ? rangeLine(`${Math.round(one.ranged.range.min)}–${Math.round(one.ranged.range.max)}`) : ''))}</td>` +
           `<td class="pair">${lines(list, duration)}</td>` +
           `<td>${lines(list, atSea)}</td>` +
           `<td class="pair">${lines(list, one => (one.rough ? '—' : `${whole(formatHours(one.pass.motorHours))} · ${litresText(one.pass)}`))}</td>` +
@@ -922,7 +1040,7 @@
     }
 
     function listenVoyageRows() {
-      side.querySelectorAll('.voyage-table tbody tr').forEach(row => {
+      side.querySelectorAll('.voyage-table tbody tr[data-leg]').forEach(row => {
         const open = () => goTo(legRoutes.get(row.dataset.leg));
         row.addEventListener('click', event => !event.target.closest('.why') && open());
         row.addEventListener('keydown', event => event.key === 'Enter' && open());
@@ -939,8 +1057,11 @@
         `<div class="small method-link"><a href="preparer.html">Préparer le voyage</a> : ce qui rend chaque tronçon ` +
         `incertain, ce que ce logiciel couvre et ce qu'il faut encore décider.</div>` +
         paceHtml() +
+        `<div class="wind-all">${windAllHtml()}</div>` +
         `<div class="voyage-figures">${voyageTableHtml()}</div>` +
-        `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`;
+        `<div class="autonomy">${autonomyHtml()}</div>` +
+        `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision. Aéroports : OurAirports. ` +
+        `Ports et mouillages : © les contributeurs d'OpenStreetMap (ODbL).</p>`;
       listenPace(side);
       listenVoyageRows();
     }
@@ -949,9 +1070,15 @@
     // The workbook's distance stays first: the computed lengths are ours, and say so.
     function legDistances(route) {
       const trial = trials.get(legKey(route));
+      const range = one => {
+        const found = legRange(route, one);
+        return found ? ` (selon les zones : ${Math.round(found.min)} à ${Math.round(found.max)})` : '';
+      };
+      const [auto, manual] = routeList(route);
       return `Tableur : ${escapeHtml(formatDistance(route.leg['Distance estimée (NM)']))} · ` +
-        `parcours auto : ${Math.round(route.auto.nm)} NM${route.auto.mode === ROUTE_MODES.straight ? ' (ligne droite)' : ''}` +
-        (trial ? ` · <span class="manual-text">parcours manuel : ${Math.round(pathNm(trial.path))} NM</span>` : '');
+        `parcours auto : ${route.auto.pending ? 'en calcul' : `${Math.round(route.auto.nm)} NM`}` +
+        `${route.auto.mode === ROUTE_MODES.straight ? ' (ligne droite)' : ''}${route.auto.pending ? '' : range(auto)}` +
+        (trial ? ` · <span class="manual-text">parcours manuel : ${Math.round(pathNm(trial.path))} NM${range(manual)}</span>` : '');
     }
 
     // The leg's band under both its routes when it has a manual one.
@@ -970,13 +1097,17 @@
         `<div class="small navigation">Navigation : <select class="leg-navigation">` +
         `<option value="continue">jour et nuit</option>` +
         `<option value="jour"${dayLegs.has(legKey(route)) ? ' selected' : ''}>de jour seulement</option></select>${why('navigation')}</div>` +
-        (route.auto.missing ? `<div class="small warning">Parcours auto absent du fichier : tracé en ligne droite, ./update.sh le calcule.</div>` : '') +
+        (route.auto.error ? `<div class="small warning">Parcours auto impossible : ${escapeHtml(route.auto.error)}.</div>`
+          : route.auto.pending ? `<div class="small">Parcours auto en calcul par la mer…</div>` : '') +
+        `<div class="small leg-worst">${legWorstHtml(route)}</div>` +
+        `<div class="stops"></div>` +
         `<div class="trial"></div>` +
         `<div class="watch"></div>` +
         `<div class="currents"></div>` +
         `<h3>Vers d'autres outils</h3><div class="small leg-links"></div>` +
         `<div class="wind-block"></div>` +
         `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`;
+      showStopsPanel();
       showTrialPanel();
       showWatchPanel();
       renderWindBlock(route);
@@ -990,7 +1121,6 @@
       });
       refreshCurrents(route, { retry: true });
       showDelayFigures();
-      if (trial) loadCoastMask();
     }
 
     function showLegLinks(route) {
@@ -1160,14 +1290,36 @@
         `pour un bateau chargé. Moteur sous 8 nd de vent : notre hypothèse pour un croiseur lourd qui tient des dates ` +
         `(6,7 t lège pour 52,5 m² de voilure au foc, 64 m² au génois : un rapport voilure / déplacement de 15 à 18, ` +
         `de 14 à 17 avec une tonne de charge ; sous 16, un bateau peine dans le petit temps). Réserve de 20 % : notre choix. ` +
-        `Ces réglages s'enregistrent dans le fichier de parcours.` +
+        `Ces réglages s'enregistrent dans le fichier de voyage.` +
         ([...legRoutes.values()].flatMap(routeList).some(one => one.stats && !one.stats.bySpeed)
           ? ` Un parcours dont le vent a été calculé avant ces réglages compte le moteur sous ${windStats.thresholds.lightKn} nd ` +
-            `de vent, quel que soit le réglage : ./update.sh le recalcule.` : ''),
+            `de vent, quel que soit le réglage.` : ''),
+      autonomy: () => `Le pire des cas d'une étape : son parcours le plus long à travers ses zones d'escale ; en mer, ` +
+        `l'année la plus lente de ${windStats.years[0]} à ${windStats.years[1]}, et pour le gasoil celle qui demande le plus ` +
+        `de moteur ; à terre, ses jours prévus, ou plus si le pire les dépasse, plus ${boat.waitDays ?? 0} j d'attente de la ` +
+        `météo. C'est le pire de ces années, pas le pire possible. Les besoins s'additionnent depuis le dernier plein : une ` +
+        `escale où l'on trouve du gasoil, de l'eau ou des vivres (« oui ») remet le compteur à zéro ; « ? » compte comme non. ` +
+        `Le voyage part plein. En rouge : plus que le bateau n'emporte. Valeurs d'essai : eau 300 L (fiche du chantier), ` +
+        `4 à bord (les trois places d'équipiers du tableur et le capitaine), 4 L par personne et par jour (un minimum usuel ` +
+        `au large) ; les vivres emportés et les jours d'attente sont à choisir.`,
+      zones: () => `Une escale est fixe, quand on veut absolument aller à ce port ou à ce mouillage, ou une zone : un ` +
+        `polygone où l'on s'arrêtera, avec ses ports et mouillages candidats. Les parcours et la frise partent de sa ` +
+        `référence : le candidat choisi, sinon la position du tableur. La carte donne alors la fourchette de chaque étape ` +
+        `selon l'endroit de la zone : la plus courte, la plus longue, et la moyenne sur toute la mer de la zone. Les deux ` +
+        `étapes d'une escale bougent ensemble : un port plus loin allonge l'une et raccourcit l'autre.`,
+      stops: () => `Escale fixe : un point où l'étape doit aller. Zone : un polygone à dessiner sur la carte, ses candidats, ` +
+        `la date où l'on choisit. La carte ne place aucun port : les candidats viennent du propriétaire, d'une source ` +
+        `citée ou d'OpenStreetMap, qu'il faut relire.`,
+      osm: () => `Ports, marinas et mouillages de la zone d'après OpenStreetMap, et ce qui se trouve à ${SERVICES_AROUND_M} m ` +
+        `au plus : une pompe à gasoil pour bateaux, de l'eau, une supérette. Une carte écrite par ses contributeurs, inégale ` +
+        `d'un endroit à l'autre : ce qu'elle ne montre pas peut exister, d'où « ? » et jamais « non ». À vérifier dans un ` +
+        `guide ou auprès du port.`,
+      airports: () => `Les aéroports à vols réguliers les plus proches, à vol d'oiseau, d'après OurAirports (domaine public) : ` +
+        `pour faire venir les équipiers. La route ou le train peuvent être bien plus longs, dans un fjord ou une île.`,
       navigation: () => `Jour et nuit : le bateau navigue sans s'arrêter, avec des quarts, comme dans une traversée. De jour ` +
         `seulement : il fait route du lever au coucher du soleil (SunCalc, là où il est chaque matin), et passe la nuit dans ` +
         `un port ou au mouillage que la carte ne choisit pas. Valeurs d'essai : les traversées jour et nuit, le cabotage ` +
-        `de jour (étapes 09 à 12 et 14), à confirmer par le propriétaire. Réglage enregistré dans le fichier de parcours.`,
+        `de jour (étapes 09 à 12 et 14), à confirmer par le propriétaire. Réglage enregistré dans le fichier de voyage.`,
       reach: () => `La mer que le voilier atteint en une journée depuis là où il est, par le plus court chemin en mer ` +
         `(les côtes de la carte, à un mille près), à ${trialSpeed} nd : 24 h pour une étape naviguée jour et nuit, du lever ` +
         `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été. Pour chercher un abri ou ` +
@@ -1194,11 +1346,12 @@
         `journées. Une étape qui a un parcours manuel a deux barres, l'auto au-dessus et le manuel en dessous ; le voilier ` +
         `et les étapes suivantes suivent le manuel. Hachurée, l'attente d'un départ retardé : la barre commence d'autant ` +
         `plus tard dans son cadre. Une barre est pâle tant que le vent de son parcours n'est pas calculé (route directe) ; ` +
-        `en rouge : une arrivée après la date prévue, la relève d'équipage menacée. C'est le plan, pas une prévision. ` +
+        `en rouge : une arrivée après la date prévue, la relève d'équipage menacée. Une étape dont une escale est une ` +
+        `zone porte une moustache : de la plus courte à la plus longue durée selon l'endroit de la zone. C'est le plan, pas une prévision. ` +
         `Jour ou nuit à l'arrivée : lever et coucher du soleil au port, calculés par SunCalc.`,
       delay: () => `Des jours de retard au départ de l'étape, pour voir ce que la suite absorbe : chaque étape attend ` +
         `l'arrivée de la précédente, et la frise montre en rouge une arrivée après la date prévue. Une simulation gardée ` +
-        `dans ce navigateur, pas dans le fichier de parcours.`,
+        `dans ce navigateur, pas dans le fichier de voyage.`,
       currents: () => `D'après Open-Meteo (modèle SMOC de Météo-France pour Copernicus Marine, mailles d'environ 8 km, ` +
         `marée comprise), aux dates de l'étape à ${CURRENTS_MARGIN_DAYS} jours près, en ${CURRENTS_YEAR} : une année ` +
         `suffit, les marées se répètent. Un point tous les ${CURRENTS_SPACING_NM} NM ; une zone : le courant y dépasse ` +
@@ -1231,7 +1384,15 @@
     document.addEventListener('pointerout', event => event.pointerType === 'mouse' && event.target.closest?.('.why') && (whyTip.hidden = true));
     document.addEventListener('focusout', event => event.target.closest?.('.why') && (whyTip.hidden = true));
     side.addEventListener('scroll', () => { whyTip.hidden = true; });
-    side.addEventListener('click', event => event.target.closest('.wind-manual') && shownRoute && manualWind(shownRoute));
+    side.addEventListener('click', event => {
+      if (event.target.closest('.wind-manual') && shownRoute) manualWind(shownRoute);
+      if (event.target.closest('.wind-auto') && shownRoute) {
+        autoWinds.delete(autoKey(shownRoute));
+        autoWind(shownRoute);
+        renderWindBlock(shownRoute);
+      }
+      if (event.target.closest('.wind-all-start')) windAll();
+    });
 
     function manualProgressHtml(entry) {
       if (entry.error) {
@@ -1253,7 +1414,8 @@
     // margin, and its share of the time by point of sail; a route whose wind is missing shows a dash.
     function windTableHtml(route) {
       const { leg } = route;
-      const routes = timedList(route);
+      const routes = timedList(route).map(one => ({ ...one, ranged: rangeTiming(route, one, plannedDeparture(leg)) }));
+      const span = schedule => (schedule.arrives - schedule.departs) / HOUR;
       const cells = (value, needsPassage = true) => routes.map(one =>
         `<td${one.manual ? ' class="manual-text"' : ''}>${one.pass || !needsPassage ? value(one) : '—'}</td>`).join('');
       const withWind = value => one => (one.pass?.wind ? value(one) : '—');
@@ -1278,6 +1440,16 @@
           const left = marginHours(leg, one);
           return left >= 0 ? `+${formatHours(left)}` : `<span class="warning">−${formatHours(left)}</span>`;
         })}</tr>` +
+        (routes.some(one => one.ranged)
+          ? `<tr class="group"><th colspan="${routes.length + 1}">Selon l'endroit des zones${why('zones')}</th></tr>` +
+            `<tr><td>Distance</td>${cells(one => (one.ranged ? `${Math.round(one.ranged.range.min)} à ${Math.round(one.ranged.range.max)} NM, ` +
+              `moyenne ${Math.round(one.ranged.range.mean)}` : '—'), false)}</tr>` +
+            `<tr><td>Durée en mer</td>${cells(one => (one.ranged ? `${formatHours(span(one.ranged.short))} à ${formatHours(span(one.ranged.long))}` : '—'))}</tr>` +
+            `<tr><td>Marge au pire</td>${cells(one => {
+              if (!one.ranged) return '—';
+              const left = plannedHours(leg) - span(one.ranged.long);
+              return left >= 0 ? `+${formatHours(left)}` : `<span class="warning">−${formatHours(left)}</span>`;
+            })}</tr>` : '') +
         `<tr class="group"><th colspan="${routes.length + 1}">Part du temps${why('shares')}</th></tr>` +
         WIND_ROWS.map(([key, label]) => `<tr><td>${key === 'light' ? `Sous ${boat.motorKn} nd : moteur` : label}</td>` +
           `${cells(withWind(one => windPercent(one.pass.wind.shares[key]) + (key === 'light' ? ownThreshold(one) : '')), false)}</tr>`).join('') +
@@ -1355,6 +1527,21 @@
       return head + boatRoseSvg(entry.stats.aroundBoat, windStats.thresholds, peak, 'manual');
     }
 
+    function autoColumnHtml(route, peak) {
+      const head = `<h4>Parcours auto · ${route.auto.pending ? 'en calcul' : `${Math.round(route.auto.nm)} NM`}</h4>`;
+      if (route.auto.stats) return head + boatRoseSvg(route.auto.stats.aroundBoat, windStats.thresholds, peak, 'auto');
+      if (route.auto.mode === ROUTE_MODES.straight) return head + `<div class="small">En ligne droite (canal) : pas de vent calculé.</div>`;
+      if (route.auto.pending) return head + `<div class="small">Le parcours d'abord, puis son vent.</div>`;
+      const entry = autoWinds.get(autoKey(route));
+      if (!entry) return head + `<div class="small"><button type="button" class="wind-auto">Calculer son vent</button></div>`;
+      if (entry.error) {
+        return head + progressBar(0, weatherErrorMessage(entry.error, 'Vent du parcours auto indisponible.'), true) +
+          `<button type="button" class="wind-auto">Réessayer</button>`;
+      }
+      return head + progressBar(entry.total ? entry.done / entry.total : 0, `Vent du parcours auto : ${entry.done} / ${entry.total} requêtes` +
+        (entry.pause ? ` · pause imposée par le quota Open-Meteo, reprise dans ${entry.pause} s` : ''));
+    }
+
     function windBlockHtml(route) {
       const { leg } = route;
       const { thresholds: t, years: [first, last], marginDays } = windStats;
@@ -1365,17 +1552,12 @@
           paceHtml() + `<div class="wind-figures">${windTableHtml(route)}</div>`;
       }
       const peak = windowPeak(route);
-      const autoHead = `<h4>Parcours auto · ${Math.round(route.auto.nm)} NM</h4>`;
-      const autoColumn = route.auto.stats
-        ? autoHead + boatRoseSvg(route.auto.stats.aroundBoat, t, peak, 'auto')
-        : autoHead + `<div class="small">${route.auto.mode === ROUTE_MODES.straight
-          ? 'En ligne droite (canal) : pas de vent calculé.'
-          : 'Vent à calculer : ./update.sh le calcule pour le parcours auto.'}</div>`;
+      const autoColumn = autoColumnHtml(route, peak);
       return `<h3>Le vent vu du bateau</h3>` +
         `<div class="small">Chaque pétale est une direction d'où vient le vent par rapport au bateau, l'avant en haut ` +
         `quel que soit le cap. Sa longueur : la part du temps ; ses couleurs : la force. ` +
         `${trial ? 'Les deux roses ont la même échelle. ' : ''}Survoler un pétale pour le détail.${why('roses')}</div>` +
-        `<div class="roses"><div>${autoColumn}</div>` +
+        `<div class="roses"><div class="auto-column">${autoColumn}</div>` +
         (trial && trial.mode === ROUTE_MODES.sea ? `<div class="manual-column">${manualColumnHtml(route, peak)}</div>` : '') +
         `</div>` +
         `<p class="period">Le vent du ${dayMonth(leg['Départ prévu'], -marginDays)} au ${dayMonth(leg['Arrivée prévue'], marginDays)}, ` +
@@ -1471,24 +1653,35 @@
 
     // The coast mask is the site's: sea-mask.png and the site's copy of the routes file are written
     // together, so its place on the globe is read from the latter, whatever file is open.
+    // The mask around the voyage, with room for a manual route to swing offshore. A point placed
+    // beyond it loads a wider one (coverCoast).
+    const COAST_ROOM = 4;
+    function voyageBounds() {
+      const points = [
+        ...file.stops.flatMap(stop => [stop.at, ...(stop.zone ?? []), ...stop.candidates.map(candidate => candidate.at)]),
+        ...[...trials.values()].flatMap(trial => trial.points.map(({ lat, lng }) => [lat, lng])),
+        ...file.routes.flatMap(route => route.path ?? []),
+      ];
+      const lats = points.map(([lat]) => lat);
+      const lons = points.map(([, lon]) => lon);
+      const room = COAST_ROOM / Math.cos(Math.max(...lats.map(Math.abs)) * Math.PI / 180);
+      return { south: Math.min(...lats) - COAST_ROOM, north: Math.max(...lats) + COAST_ROOM,
+        west: Math.min(...lons) - room, east: Math.max(...lons) + room };
+    }
+
     function loadCoastMask() {
-      coastMask ??= new Promise((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => {
-          const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
-          const context = canvas.getContext('2d', { willReadFrequently: true });
-          context.drawImage(image, 0, 0);
-          const { data } = context.getImageData(0, 0, image.width, image.height);
-          resolve({ ...siteFile.mask, width: image.width, height: image.height, data });
-        };
-        image.onerror = () => reject(new Error(`${siteFile.mask.file} introuvable`));
-        image.src = siteFile.mask.file;
-      }).then(
+      const voyage = file;
+      coastMask ??= loadCoastRegion(voyageBounds()).then(
         mask => {
+          if (file !== voyage) return;
           coast = mask;
+          worker?.postMessage({ type: 'mask', mask });
           // Until now the passages were joined in straight lines: the lengths shown change too.
           trials.forEach((trial, key) => placePassages(legRoutes.get(key), trial.points, trial.mode));
+          legRoutes.forEach(route => route.auto.pending && computeAutoRoute(route));
+          drawFileLabel();
           updateFigures();
+          scheduleTimeline();
         },
         () => {
           trialMessage = 'Côtes indisponibles : les passages ne sont ni contrôlés ni contournés.';
@@ -1498,13 +1691,25 @@
       return coastMask;
     }
 
-    // The mask's grey levels, written by tools/export_voyage.py: open sea, closer to the coast
-    // than the computed path keeps, land.
+    function coverCoast(at) {
+      if (!coast || coastCovers(coast, at, 1)) return;
+      coastMask = null;
+      loadCoastMask();
+    }
+
+    function drawFileLabel() {
+      const label = document.querySelector('.legend .route-label');
+      label.textContent = 'Parcours auto : calculé, pas une route de navigation';
+      label.title = `Le plus court chemin en mer, à ${coast.coastDistanceNm} NM des côtes quand c'est possible (côtes : ${coast.coastline}).`;
+    }
+
+    // The mask's levels (tools/sea_mask.py): open sea, closer to the coast than a computed route
+    // keeps, land.
     function coastAt(mask, { lat, lng }) {
       const row = Math.floor((mask.north - lat) / mask.dlat);
       const col = Math.floor((lng - mask.west) / mask.dlon);
       if (row < 0 || col < 0 || row >= mask.height || col >= mask.width) return null;
-      const level = mask.data[4 * (row * mask.width + col)];
+      const level = mask.data[row * mask.width + col];
       return level < 64 ? 'sea' : level < 192 ? 'coast' : 'land';
     }
 
@@ -1599,6 +1804,8 @@
 
     function startEditing(route) {
       closeWatch();
+      stopZoneEditing();
+      closeCandidate();
       editing = route;
       trialMessage = '';
       map.getContainer().classList.add('trial-mode');
@@ -1625,6 +1832,11 @@
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
       if (editing) stopEditing();
+      if (zoneEditing) stopZoneEditing();
+      if (candidatePlacing) {
+        closeCandidate();
+        showStopsPanel();
+      }
       if (placing || watchOpen) {
         closeWatch();
         drawWatch();
@@ -1663,6 +1875,7 @@
       }
       const points = [...(trials.get(legKey(editing))?.points ?? [])];
       points.splice(insertionIndex(editing, points, at), 0, at);
+      coverCoast([at.lat, at.lng]);
       setPassages(editing, points);
     }
 
@@ -1670,6 +1883,8 @@
     // when it did.
     function clickOnMap(latlng) {
       if (editing) addTrialPoint(latlng);
+      else if (zoneEditing) addZoneVertex(latlng);
+      else if (candidatePlacing) placeCandidate(latlng);
       else if (placing) placeWatchPoint(latlng);
       else return false;
       return true;
@@ -1899,7 +2114,12 @@
           `${formatHours(alt.hours)} en mer${alt.rough ? ' en route directe (vent pas encore calculé)' : ''}` +
           `${alt.pass ? ` dont ${formatHours(alt.pass.motorHours)} au moteur (${Math.round(alt.pass.litres)} L)` : ''}${byDay}, ` +
           `arrivée ${formatWhen(alt.arrives)} UTC${daylight(end, alt.arrives) ? `, ${daylight(end, alt.arrives)}` : ''}, ` +
-          (late ? `${late} après la date prévue` : `marge ${formatHours((step.closes - alt.arrives) / HOUR)}`);
+          (late ? `${late} après la date prévue` : `marge ${formatHours((step.closes - alt.arrives) / HOUR)}`) +
+          (() => {
+            const ranged = rangeTiming(step.route, alt.one, step.departs);
+            return ranged ? `; selon les zones, ${Math.round(ranged.range.min)} à ${Math.round(ranged.range.max)} NM, ` +
+              `arrivée du ${formatWhen(ranged.short.arrives)} au ${formatWhen(ranged.long.arrives)} UTC` : '';
+          })();
       };
       return [
         `Étape ${leg['Étape']} · ${leg['Zone / itinéraire']}`,
@@ -1984,6 +2204,10 @@
         return `<div class="tl-late${place(step, alt)}" style="left: ${x(from)}; width: ${width(from, alt.arrives)}" ` +
           `title="${escapeHtml(stepSummary(step))}"></div>`;
       }));
+      // The range over a leg's zones: from its shortest to its longest arrival.
+      const ranges = plan.flatMap(step => step.sailed.map(alt => ({ alt, ranged: rangeTiming(step.route, alt.one, step.departs) }))
+        .filter(({ ranged }) => ranged).map(({ alt, ranged }) =>
+          `<div class="tl-range${place(step, alt)}" style="left: ${x(ranged.short.arrives)}; width: ${width(ranged.short.arrives, ranged.long.arrives)}"></div>`));
       const lengths = plan.flatMap((step, i) => step.sailed.filter(alt => alt.arrives <= step.closes).map(alt =>
         `<span class="tl-length${place(step, alt)}" data-frame="${i}" style="left: ${x(alt.arrives)}">` +
         // By day, the hours under way: in days, they would read as the length of the bar.
@@ -1995,12 +2219,13 @@
         `width: ${width(step.planned, Math.min(step.departs, step.closes))}" title="${escapeHtml(stepSummary(step))}"></div>`);
       const delayed = plan.filter(step => delays.get(legKey(step.route))).map(step =>
         `<span class="tl-delay" style="left: ${x(step.planned)}">+${String(delays.get(legKey(step.route))).replace('.', ',')} j</span>`);
-      track.innerHTML = [...months, ...frames, ...waits, ...seas, ...lates, ...lengths, ...delayed].join('') + `<div class="tl-cursor"></div>`;
+      track.innerHTML = [...months, ...frames, ...waits, ...seas, ...lates, ...ranges, ...lengths, ...delayed].join('') + `<div class="tl-cursor"></div>`;
       timeline.querySelector('.tl-note').innerHTML = `cadre : dates du tableur, jours prévus · ` +
         `barre : temps en mer, <span class="tl-key">parcours auto</span>, ` +
         `<span class="tl-key manual">manuel</span>` +
         `${plan.some(step => step.sailed.some(alt => alt.schedule.stops.length)) ? ', <span class="tl-key night">nuit à l\'arrêt</span>' : ''}` +
-        ` · <span class="tl-key wait">départ retardé</span> · ` +
+        ` · <span class="tl-key wait">départ retardé</span>` +
+        `${ranges.length ? ' · <span class="tl-key range">selon les zones</span>' : ''} · ` +
         `<span class="late">rouge</span> : arrivée en retard · heures UTC · glisser, molette ou flèches${why('timeline')}`;
       timeline.hidden = false;
       fitDurations();
@@ -2097,6 +2322,8 @@
       const box = side.querySelector('.delay-figures');
       if (!box || !shownRoute || !lastPlan) return;
       const step = lastPlan.find(one => one.route === shownRoute);
+      // A leg whose ends just moved waits for the next timeline.
+      if (!step) return;
       const end = L.latLng(step.path.at(-1));
       const late = lateBy(step);
       const margin = (step.closes - step.arrives) / HOUR;
@@ -2169,7 +2396,7 @@
       if (shownRoute !== route || !box) return;
       currentMarkers.clearLayers();
       const routes = [];
-      if (route.auto.mode === ROUTE_MODES.sea && !route.auto.missing) routes.push({ manual: false, path: route.path, nm: route.auto.nm });
+      if (route.auto.mode === ROUTE_MODES.sea && !route.auto.pending) routes.push({ manual: false, path: route.path, nm: route.auto.nm });
       const trial = trials.get(legKey(route));
       if (trial?.path && trial.mode === ROUTE_MODES.sea) routes.push({ manual: true, path: trial.path, nm: pathNm(trial.path) });
       if (!routes.length) {
@@ -2232,7 +2459,7 @@
           `<div class="figures">${trialFigures(route)}</div>` +
           (trialMessage ? `<div class="warning">${escapeHtml(trialMessage)}</div>` : '') +
           (points.length ? `<ol>${points.map(({ lat, lng }) => `<li>${lat.toFixed(4)}, ${lng.toFixed(4)}</li>`).join('')}</ol>` : '') +
-          `<div class="small">Il entre dans le fichier de parcours avec « Enregistrer », en haut à droite.</div>` +
+          `<div class="small">Il entre dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` +
           `<div class="actions">` +
           (isEditing
             ? `<button type="button" class="done">Terminer</button>`
@@ -2347,7 +2574,7 @@
         (placing === route
           ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit du point, ou sur un port (Échap : annuler).</div>`
           : `<div class="actions"><button type="button" class="watch-add">Ajouter un point</button></div>`) +
-        (list.length ? `<div class="small">Ils entrent dans le fichier de parcours avec « Enregistrer », en haut à droite.</div>` : '');
+        (list.length ? `<div class="small">Ils entrent dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` : '');
 
       showLegLinks(route);
       box.querySelector('.watch-add')?.addEventListener('click', () => {
@@ -2404,46 +2631,816 @@
       });
     }
 
+
+    // The stops: a fixed point, or a zone with its candidates and its reference, drawn over the legs.
+    const ZONE_COLOR = cssColor('--zone');
+    const stopLayer = L.layerGroup().addTo(map);
+    const zoneEditLayer = L.layerGroup().addTo(map);
+    const rangeLayer = L.layerGroup().addTo(map);
+    const osmLayer = L.layerGroup().addTo(map);
+    // The stop whose zone is being drawn, the one whose next click places a candidate, the candidate
+    // whose form is open, and what OpenStreetMap answered for each stop.
+    let zoneEditing = null;
+    let candidatePlacing = null;
+    let candidateOpen = null;
+    const osmFound = new Map();
+    let airportsKnown = null;
+    airports().then(list => {
+      airportsKnown = list;
+      showStopsPanel();
+    }, () => { airportsKnown = []; });
+
+    const KIND_MARKS = { port: 'P', marina: 'M', mouillage: '⚓' };
+    const serviceMark = value => (value === true ? 'oui' : value === false ? 'non' : '?');
+    const servicesText = services => Object.entries(SERVICES).map(([key, label]) => `${label} ${serviceMark(services[key])}`).join(' · ');
+    const legsAt = stop => file.legs.filter(leg => leg.from === stop || leg.to === stop);
+    const stopRoute = stop => legRoutes.get(legsAt(stop)[0]?.['Étape']) ?? null;
+
+    function drawStops() {
+      stopLayer.clearLayers();
+      for (const stop of file.stops) {
+        const zone = stopZone(stop);
+        const lines = file.legs.flatMap(leg => [
+          ...(leg.to === stop ? [`Arrivée ${escapeHtml(formatDate(leg['Arrivée prévue']))} (étape ${escapeHtml(leg['Étape'])})`] : []),
+          ...(leg.from === stop ? [`Départ ${escapeHtml(formatDate(leg['Départ prévu']))} (étape ${escapeHtml(leg['Étape'])})`] : []),
+        ]);
+        const names = [...new Set([...(stopReference(stop) ? [stopReference(stop).name] : []), ...stop.names])];
+        const kind = stop.fixed ? 'escale fixe' : zone ? 'zone d\'escale, référence' : 'zone à dessiner, position du tableur';
+        if (zone && zoneEditing !== stop) {
+          L.polygon(zone, { color: ZONE_COLOR, weight: 2, dashArray: '6 5', fillColor: ZONE_COLOR, fillOpacity: 0.08, bubblingMouseEvents: false })
+            .bindTooltip(`Zone d'escale · ${escapeHtml(stopName(stop))}`, { sticky: true })
+            .on('click', event => clickOnMap(event.latlng) || (stopRoute(stop) && goTo(stopRoute(stop))))
+            .addTo(stopLayer);
+        }
+        const at = stopPosition(stop);
+        L.circleMarker(at, {
+          radius: 6, color: stop.fixed ? ROUTE_COLOR : ZONE_COLOR, weight: 2, fillColor: stop.fixed ? ROUTE_COLOR : '#fff', fillOpacity: 1,
+          // A click on a port opens its dates, not a leg.
+          bubblingMouseEvents: false,
+        })
+          .bindTooltip(escapeHtml(stopName(stop)), { permanent: true, direction: 'right', className: 'port-label' })
+          .bindPopup([...names.map(name => `<b>${escapeHtml(name)}</b>`), `<span class="small">${kind}</span>`, ...lines].join('<br>'))
+          // A point, a candidate or a vertex placed on a stop takes its own position.
+          .on('click', event => clickOnMap(L.latLng(at)) && event.target.closePopup())
+          .addTo(stopLayer);
+        if (stop.fixed) continue;
+        for (const candidate of stop.candidates) {
+          const open = candidateOpen === candidate;
+          L.marker(candidate.at, {
+            icon: L.divIcon({ className: `candidate${stop.reference === candidate.id ? ' chosen' : ''}${open ? ' open' : ''}`,
+              html: KIND_MARKS[candidate.kind], iconSize: [18, 18] }),
+            draggable: open,
+            zIndexOffset: open ? 1000 : 400,
+          })
+            .bindTooltip(`<b>${escapeHtml(candidate.name)}</b> · ${escapeHtml(candidate.kind)}` +
+              `${stop.reference === candidate.id ? ' · référence' : ''}<br>${servicesText(candidate.services)}`, { direction: 'top', offset: [0, -9] })
+            .on('click', () => {
+              const route = stopRoute(stop);
+              if (route && shownRoute !== route) goTo(route);
+            })
+            .on('dragend', event => {
+              candidate.at = [rounded(event.target.getLatLng().wrap()).lat, rounded(event.target.getLatLng().wrap()).lng];
+              coverCoast(candidate.at);
+              if (stop.reference === candidate.id) stopMoved(stop);
+              else stopChanged();
+            })
+            .addTo(stopLayer);
+        }
+      }
+    }
+
+    // A change to a stop that leaves the legs' ends where they are: a zone redrawn, a candidate.
+    function stopChanged() {
+      markModified();
+      drawStops();
+      showStopsPanel();
+      updateFigures();
+      if (shownRoute) drawRangeLines(shownRoute);
+      scheduleTimeline();
+    }
+
+    // A change that moves the legs' ends (a reference chosen, a stop made fixed): the routes leaving
+    // or reaching it are computed again, their manual passages kept.
+    function stopMoved() {
+      placeLegs(file.legs);
+      for (const route of file.routes) {
+        if (route.path && route.pathFor !== pathFingerprint(route.leg, route.mode, route.passages)) Object.assign(route, { path: null, nm: null });
+        if (route.stats && route.windFor !== routeFingerprint(route.leg, route.mode, route.passages)) route.stats = null;
+      }
+      markModified();
+      drawFile();
+      trials.forEach((trial, key) => placePassages(legRoutes.get(key), trial.points, trial.mode));
+      if (coast) legRoutes.forEach(route => route.auto.pending && computeAutoRoute(route));
+      showView();
+      scheduleTimeline();
+    }
+
+    // The auto route of a leg whose ends moved or that the file lacks, computed in sea-worker.js.
+    function computeAutoRoute(route) {
+      const { auto, leg } = route;
+      if (auto.computing || !auto.pending) return;
+      auto.computing = true;
+      const ends = [leg['Position embarquement'], leg['Position débarquement']];
+      seaJob('route', { from: ends[0], to: ends[1] }).then(({ path }) => {
+        auto.computing = false;
+        if (formatPoints(ends) !== formatPoints([leg['Position embarquement'], leg['Position débarquement']])) return;
+        Object.assign(auto, { path, nm: pathNm(path), pending: false, pathFor: pathFingerprint(leg, auto.mode, []) });
+        const current = legRoutes.get(leg['Étape']);
+        if (!current) return;
+        current.path = path;
+        current.line.setLatLngs(path).setStyle({ dashArray: null });
+        current.number.setLatLng(current.line.getCenter());
+        markModified();
+        if (shownRoute === current) showLeg(current);
+        else updateFigures();
+        scheduleTimeline();
+      }, error => {
+        auto.computing = false;
+        auto.error = error.message;
+        if (shownRoute === route) renderLeg(route);
+      });
+    }
+
+    // The sea worker, started with the first job, given each new mask.
+    let worker = null;
+    let workerJobs = 0;
+    const workerWaiting = new Map();
+    function seaJob(type, payload) {
+      if (!worker) {
+        worker = new Worker('sea-worker.js');
+        worker.onmessage = ({ data }) => {
+          const job = workerWaiting.get(data.id);
+          workerWaiting.delete(data.id);
+          if (data.error) job.reject(new Error(data.error));
+          else job.resolve(data.result);
+        };
+        worker.postMessage({ type: 'mask', mask: coast });
+      }
+      const id = ++workerJobs;
+      return new Promise((resolve, reject) => {
+        workerWaiting.set(id, { resolve, reject });
+        worker.postMessage({ id, type, ...payload });
+      });
+    }
+
+    // The ranges over a leg's zones: the shortest, the longest and the mean, by the leg's way, both
+    // extremes drawn when the leg is shown.
+    const endOf = stop => (stopZone(stop) ? { zone: stopZone(stop) } : { at: stopPosition(stop) });
+
+    function rangeKey(route, one) {
+      const { from, to } = route.leg;
+      if (!stopZone(from) && !stopZone(to)) return null;
+      const passages = one.manual ? (trials.get(legKey(route))?.points ?? []).map(({ lat, lng }) => [lat, lng]) : [];
+      if (one.manual && !passages.length) return null;
+      const end = stop => (stopZone(stop) ? `zone ${formatPoints(stopZone(stop))}` : formatPoints([stopPosition(stop)]));
+      return `${one.manual ? ROUTE_NAMES.manual : ROUTE_NAMES.auto} · ${one.mode} · ${end(from)} → ${formatPoints(passages) || 'direct'} → ${end(to)}`;
+    }
+
+    async function computeRange(route, one) {
+      const { from, to } = route.leg;
+      const piece = (a, b) => (one.mode === ROUTE_MODES.straight ? Promise.resolve(straightRange(a, b)) : seaJob('range', { from: a, to: b }));
+      if (!one.manual) return piece(endOf(from), endOf(to));
+      const passages = trials.get(legKey(route)).points.map(({ lat, lng }) => [lat, lng]);
+      const [first, last] = await Promise.all([piece(endOf(from), { at: passages[0] }), piece({ at: passages.at(-1) }, endOf(to))]);
+      // Between the first and the last passage the way is the same wherever the zones are left.
+      const middle = one.mode === ROUTE_MODES.straight ? passages : passages.slice(1).reduce((path, next, i) => {
+        const key = `${passages[i]}>${next}`;
+        if (!seaStretches.has(key)) seaStretches.set(key, seaRoute(coast, passages[i], next));
+        return [...path, ...seaStretches.get(key).slice(1)];
+      }, [passages[0]]);
+      const middleNm = pathNm(middle);
+      const join = (start, end) => [...start, ...middle.slice(1), ...end.slice(1)];
+      return {
+        min: first.min + middleNm + last.min,
+        max: first.max + middleNm + last.max,
+        mean: first.mean + middleNm + last.mean,
+        minPath: join(first.minPath, last.minPath),
+        maxPath: join(first.maxPath, last.maxPath),
+      };
+    }
+
+    function legRange(route, one) {
+      const key = rangeKey(route, one);
+      // A zone being drawn is computed once finished, not at each vertex.
+      if (!key || [route.leg.from, route.leg.to].includes(zoneEditing)) return null;
+      const entry = rangeCache.get(key);
+      if (entry) return entry.result ?? null;
+      if (!coast && one.mode === ROUTE_MODES.sea) return null;
+      rangeCache.set(key, { pending: true });
+      computeRange(route, one).then(result => {
+        const round = path => path.map(([lat, lon]) => [Math.round(lat * 1e4) / 1e4, Math.round(lon * 1e4) / 1e4]);
+        rangeCache.set(key, { result: { min: result.min, max: result.max, mean: result.mean, minPath: round(result.minPath), maxPath: round(result.maxPath) } });
+        keep();
+        updateFigures();
+        scheduleTimeline();
+        if (shownRoute) drawRangeLines(shownRoute);
+      }, error => rangeCache.set(key, { error: error.message }));
+      return null;
+    }
+
+    // A range in hours: each mile taken at the pace of the leg's route, its wind counted.
+    function rangeTiming(route, one, departs) {
+      const range = legRange(route, one);
+      if (!range) return null;
+      const { hours, path } = routeTiming(route, one, departs);
+      const perNm = hours / one.nm;
+      const byDay = dayLegs.has(legKey(route));
+      const at = miles => legSchedule(departs, miles * perNm, byDay, fraction => pointAlong(path ?? route.path, fraction));
+      return { range, short: at(range.min), long: at(range.max), perNm };
+    }
+
+    function drawRangeLines(route) {
+      rangeLayer.clearLayers();
+      if (shownRoute !== route) return;
+      for (const one of routeList(route)) {
+        const range = legRange(route, one);
+        if (!range) continue;
+        const color = one.manual ? TRIAL_COLOR : ROUTE_COLOR;
+        const name = one.manual ? 'parcours manuel' : 'parcours auto';
+        [[range.minPath, `Le plus court selon les zones, ${name} : ${Math.round(range.min)} NM`],
+          [range.maxPath, `Le plus long selon les zones, ${name} : ${Math.round(range.max)} NM`]].forEach(([path, text], i) =>
+          L.polyline(path, { color, weight: 2, opacity: 0.85, dashArray: i ? '2 6' : '8 6', interactive: true })
+            .bindTooltip(text, { sticky: true }).addTo(rangeLayer));
+      }
+    }
+
+    // A candidate's two legs: from the reference of the stop before, and on to the reference of the next.
+    function candidateLegs(stop, candidate) {
+      return file.legs.flatMap(leg => [
+        ...(leg.to === stop ? [{ leg, from: stopPosition(leg.from), to: candidate.at }] : []),
+        ...(leg.from === stop ? [{ leg, from: candidate.at, to: stopPosition(leg.to) }] : []),
+      ]);
+    }
+    const candidateKey = ({ leg, from, to }) => `${formatPoints([from, to])} · ${leg.mode}`;
+    const candidateKeys = (stop, candidate) => candidateLegs(stop, candidate).map(candidateKey);
+
+    function candidateNm(one) {
+      const key = candidateKey(one);
+      const entry = candidateCache.get(key);
+      if (entry) return entry.nm ?? null;
+      if (one.leg.mode === ROUTE_MODES.straight) {
+        candidateCache.set(key, { nm: greatCircleNm(one.from, one.to) });
+        return candidateCache.get(key).nm;
+      }
+      if (!coast) return null;
+      candidateCache.set(key, { pending: true });
+      seaJob('route', { from: one.from, to: one.to }).then(({ path }) => {
+        candidateCache.set(key, { nm: pathNm(path) });
+        keep();
+        showStopsPanel();
+      }, error => candidateCache.set(key, { error: error.message }));
+      return null;
+    }
+
+    // Hours a mile on a leg's auto route, its wind counted: what a nearby way is taken to take.
+    function legPace(leg) {
+      const route = legRoutes.get(leg['Étape']);
+      const one = routeList(route)[0];
+      const pass = passageOf(one);
+      return { perNm: pass ? pass.hours / one.nm : 1 / trialSpeed, rough: !pass };
+    }
+
+    function candidateLegsHtml(stop, candidate) {
+      return candidateLegs(stop, candidate).map(one => {
+        const nm = candidateNm(one);
+        if (nm == null) return `étape ${escapeHtml(one.leg['Étape'])} : en calcul`;
+        const { perNm, rough } = legPace(one.leg);
+        return `étape ${escapeHtml(one.leg['Étape'])} : ${Math.round(nm)} NM, ${whole(formatHours(nm * perNm))}${rough ? ' (route directe)' : ''}`;
+      }).join(' · ');
+    }
+
+    function airportsHtml(at) {
+      if (!airportsKnown?.length) return '';
+      return `<div class="small">Aéroports${why('airports')} : ${nearestAirports(airportsKnown, at).map(airport =>
+        `<span title="${escapeHtml(`${airport.name}, ${airport.city}`)}">${escapeHtml(airport.iata)} ${escapeHtml(airport.city || airport.name)} ` +
+        `${Math.round(airport.km)} km</span>`).join(' · ')}</div>`;
+    }
+
+    const serviceSelect = (key, value, data) => `<label>${SERVICES[key]} <select ${data} data-service="${key}">` +
+      [['', '?'], ['oui', 'oui'], ['non', 'non']].map(([option, label]) =>
+        `<option value="${option}"${serviceMark(value) === (option || '?') ? ' selected' : ''}>${label}</option>`).join('') + `</select></label>`;
+    const serviceValueOf = text => (text === 'oui' ? true : text === 'non' ? false : null);
+
+    function candidateFormHtml(stop, candidate) {
+      const data = `data-stop="${escapeHtml(stop.id)}" data-candidate="${escapeHtml(candidate.id)}"`;
+      return `<div class="watch-form candidate-form">` +
+        `<div class="kinds"><label>Nom<input type="text" class="c-name" ${data} value="${escapeHtml(candidate.name)}"></label>` +
+        `<label>Genre<select class="c-kind" ${data}>${CANDIDATE_KINDS.map(kind =>
+          `<option${kind === candidate.kind ? ' selected' : ''}>${kind}</option>`).join('')}</select></label></div>` +
+        `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, candidate.services[key], `class="c-service" ${data}`)).join('')}</div>` +
+        `<label>Source<input type="text" class="c-source" ${data} value="${escapeHtml(candidate.source)}" placeholder="un lien, un guide, le capitaine"></label>` +
+        `<label>Note<textarea class="c-note" ${data} rows="2">${escapeHtml(candidate.note)}</textarea></label>` +
+        `<div class="small">Glisser le candidat sur la carte pour le déplacer.</div>` +
+        `<div class="actions"><button type="button" class="c-done">Terminer</button>` +
+        `<button type="button" class="c-delete" ${data}>Retirer le candidat</button></div></div>`;
+    }
+
+    function osmHtml(stop) {
+      const found = osmFound.get(stop.id);
+      if (!found) return '';
+      if (found.pending) return `<div class="small">OpenStreetMap : recherche en cours…</div>`;
+      if (found.error) return `<div class="small warning">${escapeHtml(found.error)}</div>`;
+      if (stop.fixed) {
+        const services = Object.fromEntries(Object.keys(SERVICES).map(key => [key, found.places.some(place => place.services[key]) ? true : null]));
+        return `<div class="small osm-found">OpenStreetMap, à ${PORT_AROUND_M / 1000} km : ${found.places.length} port(s) ou mouillage(s) ; ` +
+          `${servicesText(services)} <button type="button" class="osm-take" data-stop="${escapeHtml(stop.id)}">Reprendre</button></div>`;
+      }
+      const added = place => stop.candidates.some(candidate => candidate.source === place.source);
+      return `<div class="small osm-found">OpenStreetMap : ${found.places.length} lieu(x) dans la zone${why('osm')}` +
+        `<ol>${found.places.map((place, i) => `<li>${escapeHtml(place.name || `${place.kind} sans nom`)} · ${escapeHtml(place.kind)} · ` +
+          `${servicesText(place.services)} ${added(place) ? '· <i>candidat</i>' : `<button type="button" class="osm-add" ` +
+          `data-stop="${escapeHtml(stop.id)}" data-index="${i}">Ajouter</button>`}</li>`).join('')}</ol></div>`;
+    }
+
+    const candidateTitle = candidate => `<b>${escapeHtml(candidate.name)}</b> · ${escapeHtml(candidate.kind)}`;
+
+    function stopBoxHtml(stop, role) {
+      const data = `data-stop="${escapeHtml(stop.id)}"`;
+      const zone = stopZone(stop);
+      const editingZone = zoneEditing === stop;
+      const head = `<h4>${role} : ${escapeHtml(stopName(stop))} <select class="stop-kind" ${data}>` +
+        `<option value="fixe"${stop.fixed ? ' selected' : ''}>escale fixe</option>` +
+        `<option value="zone"${stop.fixed ? '' : ' selected'}>zone</option></select>${why('stops')}</h4>`;
+      if (stop.fixed) {
+        return `<div class="stop-box" ${data}>${head}` +
+          `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, stop.services[key], `class="s-service" ${data}`)).join('')}</div>` +
+          `<label class="small">Source <input type="text" class="s-source" ${data} value="${escapeHtml(stop.servicesSource)}" ` +
+          `placeholder="d'où vient ce qu'on y trouve"></label>` +
+          `<div class="actions"><button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button></div>` +
+          osmHtml(stop) + airportsHtml(stopPosition(stop)) + `</div>`;
+      }
+      const reference = stopReference(stop);
+      const candidates = stop.candidates.map(candidate => `<li>` +
+        `<label class="check"><input type="radio" class="s-reference" name="ref-${escapeHtml(stop.id)}" ${data} value="${escapeHtml(candidate.id)}"` +
+        `${reference === candidate ? ' checked' : ''}> <span class="c-title">${candidateTitle(candidate)}</span></label>` +
+        (candidateOpen === candidate ? candidateFormHtml(stop, candidate)
+          : `<div class="small">${servicesText(candidate.services)}${candidate.source ? ` · ${sourceLink(candidate.source)}` : ''}</div>` +
+            `<div class="small">${candidateLegsHtml(stop, candidate)}</div>` +
+            (airportsKnown?.length ? `<div class="small">${nearestAirports(airportsKnown, candidate.at, 1).map(airport =>
+              `aéroport le plus proche : ${escapeHtml(airport.iata)} ${escapeHtml(airport.city || airport.name)}, ${Math.round(airport.km)} km`).join('')}</div>` : '') +
+            `<div class="actions"><button type="button" class="c-edit" ${data} data-candidate="${escapeHtml(candidate.id)}">Modifier</button></div>`) +
+        `</li>`).join('');
+      return `<div class="stop-box zone-box" ${data}>${head}` +
+        (editingZone
+          ? `<div class="small"><b>Cliquer sur la carte</b> pour poser un sommet de la zone ; glisser un sommet pour le déplacer, ` +
+            `cliquer dessus pour le retirer.</div><div class="actions"><button type="button" class="zone-done">Terminer</button></div>`
+          : `<div class="small">${zone ? `Zone de ${zone.length} sommets.` : 'Zone à dessiner : en attendant, l\'escale est à la position du tableur.'}</div>` +
+            `<div class="actions"><button type="button" class="zone-edit" ${data}>${zone ? 'Modifier la zone' : 'Dessiner la zone'}</button>` +
+            (zone ? `<button type="button" class="zone-clear" ${data}>Supprimer la zone</button>` : '') + `</div>`) +
+        `<div class="small">Choix du port le <input type="date" class="s-choose" ${data} value="${stop.chooseBy ?? ''}"></div>` +
+        `<div class="small">Référence pour la frise et les parcours :</div>` +
+        `<ol class="candidates"><li><label class="check"><input type="radio" class="s-reference" name="ref-${escapeHtml(stop.id)}" ${data} value=""` +
+        `${reference ? '' : ' checked'}> position du tableur (${escapeHtml(stop.names[0] ?? '')})</label></li>${candidates}</ol>` +
+        (candidatePlacing === stop
+          ? `<div class="small"><b>Cliquer sur la carte</b> à l'endroit du candidat (Échap : annuler).</div>`
+          : `<div class="actions"><button type="button" class="c-add" ${data}>Ajouter un candidat</button>` +
+            (zone ? `<button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button>` : '') + `</div>`) +
+        osmHtml(stop) + airportsHtml(stopPosition(stop)) + `</div>`;
+    }
+
+    function sourceLink(source) {
+      try {
+        const link = /^https?:\/\//.test(source) ? new URL(source) : null;
+        if (link) return `<a href="${escapeHtml(link.href)}" target="_blank" rel="noopener">${escapeHtml(link.hostname.replace(/^www\./, ''))} ↗</a>`;
+      } catch {
+        // Not an address: shown as typed.
+      }
+      return escapeHtml(source);
+    }
+
+    function showStopsPanel() {
+      const box = side.querySelector('.stops');
+      if (!box || !shownRoute) return;
+      const { leg } = shownRoute;
+      box.innerHTML = `<h3>Escales${why('zones')}</h3>` + stopBoxHtml(leg.from, 'Départ') + stopBoxHtml(leg.to, 'Arrivée');
+      const stopOf = element => file.stops.find(stop => stop.id === element.dataset.stop);
+      const candidateOf = element => stopOf(element)?.candidates.find(candidate => candidate.id === element.dataset.candidate);
+      const each = (selector, type, act) => box.querySelectorAll(selector).forEach(element => element.addEventListener(type, event => act(element, event)));
+      each('.stop-kind', 'change', element => {
+        const stop = stopOf(element);
+        stop.fixed = element.value === 'fixe';
+        if (zoneEditing === stop) stopZoneEditing();
+        stopMoved(stop);
+      });
+      each('.zone-edit', 'click', element => startZoneEditing(stopOf(element)));
+      each('.zone-done', 'click', () => stopZoneEditing());
+      each('.zone-clear', 'click', element => {
+        stopOf(element).zone = null;
+        stopChanged();
+      });
+      each('.s-choose', 'change', element => {
+        stopOf(element).chooseBy = element.value || null;
+        markModified();
+      });
+      each('.s-reference', 'change', element => {
+        const stop = stopOf(element);
+        stop.reference = element.value || null;
+        stopMoved(stop);
+      });
+      each('.s-service', 'change', element => {
+        stopOf(element).services[element.dataset.service] = serviceValueOf(element.value);
+        markModified();
+        updateFigures();
+      });
+      each('.s-source', 'input', element => {
+        stopOf(element).servicesSource = element.value.trim();
+        markModified();
+      });
+      each('.c-add', 'click', element => {
+        stopEditing();
+        stopZoneEditing();
+        closeWatch();
+        closeCandidate();
+        candidatePlacing = stopOf(element);
+        map.getContainer().classList.add('trial-mode');
+        showStopsPanel();
+      });
+      each('.c-edit', 'click', element => {
+        closeCandidate();
+        candidateOpen = candidateOf(element);
+        drawStops();
+        showStopsPanel();
+        map.panTo(candidateOpen.at);
+      });
+      each('.c-done', 'click', () => {
+        closeCandidate();
+        drawStops();
+        showStopsPanel();
+      });
+      each('.c-delete', 'click', element => {
+        const stop = stopOf(element);
+        const candidate = candidateOf(element);
+        stop.candidates = stop.candidates.filter(other => other !== candidate);
+        closeCandidate();
+        if (stop.reference === candidate.id) {
+          stop.reference = null;
+          stopMoved(stop);
+        } else {
+          stopChanged();
+        }
+      });
+      const field = (selector, name, value = target => target.value.trim()) => each(selector, selector === '.c-kind' || selector === '.c-service' ? 'change' : 'input', element => {
+        const candidate = candidateOf(element);
+        if (name === 'services') candidate.services[element.dataset.service] = serviceValueOf(element.value);
+        else candidate[name] = value(element);
+        if (name === 'name' || name === 'kind') element.closest('li').querySelector('.c-title').innerHTML = candidateTitle(candidate);
+        markModified();
+        drawStops();
+        if (name === 'services') updateFigures();
+      });
+      field('.c-name', 'name');
+      field('.c-kind', 'kind');
+      field('.c-service', 'services');
+      field('.c-source', 'source');
+      field('.c-note', 'note');
+      each('.osm-search', 'click', element => findInOsm(stopOf(element)));
+      each('.osm-add', 'click', element => {
+        const stop = stopOf(element);
+        const place = osmFound.get(stop.id).places[Number(element.dataset.index)];
+        stop.candidates.push({ id: newCandidateId(stop), name: place.name || `${place.kind} sans nom`, kind: place.kind, at: place.at,
+          services: { ...place.services }, source: place.source, note: `OpenStreetMap, lu le ${new Date().toISOString().slice(0, 10)}` });
+        stopChanged();
+      });
+      each('.osm-take', 'click', element => {
+        const stop = stopOf(element);
+        const { places } = osmFound.get(stop.id);
+        for (const key of Object.keys(SERVICES)) if (places.some(place => place.services[key])) stop.services[key] = true;
+        stop.servicesSource = [...new Set(places.flatMap(place => [place.source, ...place.evidence]))].slice(0, 4).join(' ');
+        markModified();
+        showStopsPanel();
+        updateFigures();
+      });
+    }
+
+    const newCandidateId = stop => {
+      let n = stop.candidates.length + 1;
+      while (stop.candidates.some(candidate => candidate.id === `c${n}`)) n++;
+      return `c${n}`;
+    };
+
+    async function findInOsm(stop) {
+      osmFound.set(stop.id, { pending: true });
+      showStopsPanel();
+      try {
+        const places = await searchOsm(stopZone(stop) ? { zone: stopZone(stop) } : { at: stopPosition(stop) });
+        osmFound.set(stop.id, { places });
+      } catch (error) {
+        osmFound.set(stop.id, { error: error.message });
+      }
+      drawOsm();
+      showStopsPanel();
+    }
+
+    // What OpenStreetMap found for the shown leg's stops, in grey until taken as candidates.
+    function drawOsm() {
+      osmLayer.clearLayers();
+      if (!shownRoute) return;
+      for (const stop of [shownRoute.leg.from, shownRoute.leg.to]) {
+        for (const place of osmFound.get(stop.id)?.places ?? []) {
+          if (stop.candidates.some(candidate => candidate.source === place.source)) continue;
+          L.circleMarker(place.at, { radius: 4, color: '#555', weight: 1, fillColor: '#fff', fillOpacity: 1 })
+            .bindTooltip(`${escapeHtml(place.name || `${place.kind} sans nom`)} · ${escapeHtml(place.kind)} (OpenStreetMap)<br>` +
+              servicesText(place.services), { direction: 'top' })
+            .addTo(osmLayer);
+        }
+      }
+    }
+
+    function placeCandidate(latlng) {
+      const stop = candidatePlacing;
+      const at = rounded(latlng.wrap());
+      const candidate = { id: newCandidateId(stop), name: 'Nouveau candidat', kind: 'port', at: [at.lat, at.lng],
+        services: { fuel: null, water: null, food: null }, source: '', note: '' };
+      stop.candidates.push(candidate);
+      closeCandidate();
+      candidateOpen = candidate;
+      coverCoast(candidate.at);
+      stopChanged();
+      side.querySelector('.c-name')?.select();
+    }
+
+    function closeCandidate() {
+      if (candidatePlacing && !editing && !placing && !zoneEditing) map.getContainer().classList.remove('trial-mode');
+      candidatePlacing = null;
+      candidateOpen = null;
+    }
+
+    // Drawing a zone: each click places a vertex where it lengthens the outline least, as passages go.
+    function startZoneEditing(stop) {
+      stopEditing();
+      closeWatch();
+      closeCandidate();
+      zoneEditing = stop;
+      stop.zone ??= [];
+      map.getContainer().classList.add('trial-mode');
+      drawZoneEditor();
+      drawStops();
+      showStopsPanel();
+    }
+
+    function stopZoneEditing() {
+      if (!zoneEditing) return;
+      const stop = zoneEditing;
+      zoneEditing = null;
+      if (stop.zone && stop.zone.length < 3) stop.zone = null;
+      map.getContainer().classList.remove('trial-mode');
+      zoneEditLayer.clearLayers();
+      stopChanged();
+    }
+
+    function drawZoneEditor() {
+      zoneEditLayer.clearLayers();
+      const stop = zoneEditing;
+      if (!stop) return;
+      if (stop.zone.length) {
+        L.polygon(stop.zone, { color: ZONE_COLOR, weight: 2, fillColor: ZONE_COLOR, fillOpacity: 0.12, interactive: false }).addTo(zoneEditLayer);
+      }
+      stop.zone.forEach((point, i) => L.marker(point, {
+        draggable: true,
+        icon: L.divIcon({ className: 'zone-point', iconSize: [14, 14] }),
+        title: 'Glisser pour déplacer, cliquer pour retirer',
+      })
+        .on('click', () => {
+          stop.zone = stop.zone.filter((_, j) => j !== i);
+          zoneEdited();
+        })
+        .on('dragend', event => {
+          const at = rounded(event.target.getLatLng().wrap());
+          stop.zone = stop.zone.map((other, j) => (j === i ? [at.lat, at.lng] : other));
+          zoneEdited();
+        })
+        .addTo(zoneEditLayer));
+    }
+
+    function zoneEdited() {
+      markModified();
+      drawZoneEditor();
+      showStopsPanel();
+      updateFigures();
+      scheduleTimeline();
+    }
+
+    function addZoneVertex(latlng) {
+      const at = rounded(latlng.wrap());
+      const zone = zoneEditing.zone;
+      let best = zone.length;
+      if (zone.length >= 2) {
+        let bestExtra = Infinity;
+        zone.forEach((point, i) => {
+          const next = zone[(i + 1) % zone.length];
+          const extra = map.distance(point, at) + map.distance(at, next) - map.distance(point, next);
+          if (extra < bestExtra) [best, bestExtra] = [i + 1, extra];
+        });
+      }
+      zoneEditing.zone = [...zone.slice(0, best), [at.lat, at.lng], ...zone.slice(best)];
+      coverCoast([at.lat, at.lng]);
+      zoneEdited();
+    }
+
+    // The wind of an auto route the file lacks, computed in the browser like a manual route's.
+    const autoWinds = new Map();
+    const autoKey = route => routeFingerprint(route.leg, route.auto.mode, []);
+
+    function autoWind(route) {
+      const { auto } = route;
+      if (auto.stats || auto.pending || auto.mode !== ROUTE_MODES.sea) return null;
+      const key = autoKey(route);
+      if (!autoWinds.has(key) || autoWinds.get(key).error) {
+        const entry = { done: 0, total: 0, pause: 0, stats: null, error: null };
+        autoWinds.set(key, entry);
+        entry.promise = routeWindStats(auto.path, route.leg, windStats, {
+          onProgress: (done, total, pause) => {
+            Object.assign(entry, { done, total, pause: pause ?? 0 });
+            refreshAutoWind(route);
+          },
+        })
+          .then(stats => {
+            entry.stats = stats;
+            if (autoKey(route) === key) {
+              Object.assign(auto, { stats, windFor: key });
+              markModified();
+            }
+          }, error => { entry.error = error; })
+          .finally(() => {
+            refreshAutoWind(route);
+            scheduleTimeline();
+          });
+      }
+      return autoWinds.get(key);
+    }
+
+    function refreshAutoWind(route) {
+      if (!shownRoute) {
+        const box = side.querySelector('.wind-all');
+        if (box) box.innerHTML = windAllHtml();
+        if (route.auto.stats) updateFigures();
+        return;
+      }
+      if (shownRoute !== route) return;
+      const entry = autoWinds.get(autoKey(route));
+      const column = side.querySelector('.auto-column');
+      if (column && entry && !entry.stats && !entry.error) {
+        column.innerHTML = autoColumnHtml(route, windowPeak(route));
+        return;
+      }
+      renderWindBlock(route);
+    }
+
+    // Every auto route without its wind, one after the other: Open-Meteo's quota paces them.
+    let windAllRunning = false;
+    async function windAll() {
+      if (windAllRunning) return;
+      windAllRunning = true;
+      for (const route of legRoutes.values()) {
+        const entry = autoWind(route);
+        if (entry) await entry.promise;
+      }
+      windAllRunning = false;
+      const box = side.querySelector('.wind-all');
+      if (box) box.innerHTML = windAllHtml();
+    }
+
+    function windAllHtml() {
+      const missing = [...legRoutes.values()].filter(route => route.auto.mode === ROUTE_MODES.sea && !route.auto.stats);
+      if (!missing.length) return '';
+      const running = missing.map(route => autoWinds.get(autoKey(route))).find(entry => entry && !entry.stats && !entry.error);
+      if (running) {
+        return progressBar(running.total ? running.done / running.total : 0, `Vent des parcours auto : ${missing.length} à calculer, ` +
+          `${running.done} / ${running.total} requêtes pour celui-ci` + (running.pause ? ` · pause imposée par le quota Open-Meteo, ${running.pause} s` : ''));
+      }
+      return `<div class="small warning">${missing.length} parcours auto sans vent (étapes ${missing.map(legKey).join(', ')}) : ` +
+        `leurs durées sont en route directe. <button type="button" class="wind-all-start">Calculer leur vent</button></div>`;
+    }
+
+    // The engine's settings for boat.js.
+    const passageSettings = () => ({ sailKn: trialSpeed, pointingDeg, boat, computedKn: windStats.thresholds.lightKn });
+
+    // A leg at its worst: the longest way through its zones; at sea, the slowest of the archive's
+    // years; for the diesel, the year most under engine. Its days are its planned ones, or more when
+    // the worst takes longer, with the days waiting for weather.
+    function legWorst(route) {
+      const one = routeList(route).at(-1);
+      const worst = worstPassage(one, passageSettings());
+      const range = legRange(route, one);
+      const scale = range ? range.max / one.nm : 1;
+      const departs = plannedDeparture(route.leg);
+      const path = (one.manual ? trials.get(legKey(route))?.path : route.path) ?? route.path;
+      const hours = (worst ? worst.hours : one.nm / trialSpeed) * scale;
+      const schedule = legSchedule(departs, hours, dayLegs.has(legKey(route)), fraction => pointAlong(path, fraction));
+      const seaDays = (schedule.arrives - departs) / DAY;
+      return {
+        ...(worst ?? { hoursYear: null, litresYear: null, byYear: false }),
+        rough: !worst,
+        hours,
+        litres: worst ? worst.litres * scale : null,
+        seaDays,
+        days: Math.max(plannedHours(route.leg) / 24, seaDays + (boat.waitDays ?? 0)),
+        longest: range ? range.max : one.nm,
+      };
+    }
+
+    function autonomyRows() {
+      const routes = [...legRoutes.values()];
+      const worst = routes.map(legWorst);
+      const run = autonomyRun(worst.map((one, i) => ({ days: one.days, litres: one.litres, refill: stopServices(routes[i].leg.to) })), boat);
+      return routes.map((route, i) => ({ route, worst: worst[i], ...run[i] }));
+    }
+
+    const daysText = days => `${(Math.round(days * 10) / 10).toLocaleString('fr-CH')} j`;
+    const neededLitres = litres => (litres == null ? '? L' : `${Math.round(litres)} L`);
+
+    function autonomyHtml() {
+      const rows = autonomyRows();
+      const cell = (short, text) => (short ? `<span class="late">${whole(text)}</span>` : whole(text));
+      const water = need => (boat.crew != null && boat.waterPerPersonL != null ? `${Math.round(need)} L` : '—');
+      const body = rows.map(({ route, worst, need, short }) => {
+        const { to } = route.leg;
+        const year = worst.byYear && worst.hoursYear ? `, ${worst.hoursYear}` : '';
+        return `<tr data-leg="${escapeHtml(legKey(route))}" tabindex="0"><td class="leg">${escapeHtml(legKey(route))}</td>` +
+          `<td>${whole(daysText(worst.days))}<div class="small">${worst.rough ? 'vent à calculer' : `${whole(formatHours(worst.hours))} en mer${year}`}` +
+          `${worst.longest > routeList(route).at(-1).nm + 0.5 ? `, ${Math.round(worst.longest)} NM` : ''}</div></td>` +
+          `<td>${cell(short.fuel, neededLitres(need.fuel))}</td><td>${cell(short.water, water(need.water))}</td>` +
+          `<td>${cell(short.food, daysText(need.food))}</td>` +
+          `<td>${escapeHtml(stopName(to))}<div class="small">${servicesText(stopServices(to))}</div></td></tr>`;
+      }).join('');
+      const capacity = `gasoil ${Math.round(usableLitres(boat))} L utilisables · eau ${boat.waterL ?? '—'} L, ` +
+        `${boat.crew ?? '—'} à bord à ${String(boat.waterPerPersonL ?? '—').replace('.', ',')} L par personne et par jour · ` +
+        `vivres ${boat.foodDays != null ? `pour ${boat.foodDays} j` : 'à renseigner'}`;
+      return `<h3>Autonomie au pire${why('autonomy')}</h3>` +
+        `<div class="small">Depuis le dernier plein, à l'arrivée de chaque étape. À bord : ${capacity}.</div>` +
+        `<table class="figures-table voyage-table autonomy-table"><thead><tr><th>Étape</th><th>Au pire</th><th>Gasoil</th>` +
+        `<th>Eau</th><th>Vivres</th><th>Escale d'arrivée</th></tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    // The shown leg at its worst, and what is left since the last full tanks.
+    function legWorstHtml(route) {
+      const row = autonomyRows().find(one => one.route === route);
+      const { worst, need, short } = row;
+      const flag = (bad, text) => (bad ? `<span class="warning">${text}</span>` : text);
+      return `<b>Au pire${why('autonomy')}</b> : ${daysText(worst.days)} pour l'étape` +
+        (worst.rough ? ' (vent à calculer : en route directe)' : `, dont ${formatHours(worst.hours)} en mer` +
+          `${worst.byYear ? ` (${worst.hoursYear})` : ''}, ${Math.round(worst.litres)} L de gasoil${worst.byYear ? ` (${worst.litresYear})` : ''}`) +
+        `. Depuis le dernier plein : ${flag(short.fuel, need.fuel == null ? 'le gasoil inconnu tant que le vent manque' : `${Math.round(need.fuel)} L de gasoil`)}, ` +
+        `${flag(short.water, boat.crew != null && boat.waterPerPersonL != null ? `${Math.round(need.water)} L d'eau` : "l'eau à renseigner")}, ` +
+        `${flag(short.food, `${daysText(need.food)} de vivres`)}.`;
+    }
+
+    // An earlier page kept a routes file (.xlsx) and its unsaved changes: they become a voyage file.
+    async function oldKeptVoyage(kept) {
+      const parsed = await readRoutesFile(kept.bytes);
+      const data = voyageFromRoutesFile(parsed);
+      data.boat = { ...data.boat, ...kept.boat, sailKn: kept.speed ?? data.boat.sailKn, pointingDeg: kept.pointing ?? data.boat.pointingDeg };
+      data.departureHourUtc = kept.departure ?? data.departureHourUtc;
+      for (const leg of data.legs) {
+        if (kept.dayLegs) leg.byDay = kept.dayLegs.includes(leg.number);
+        if (kept.manual) leg.manual = kept.manual[leg.number]?.passages?.length ? kept.manual[leg.number] : null;
+      }
+      if (kept.watch) data.points = Object.entries(kept.watch).flatMap(([leg, list]) => list.map(point => ({ leg, ...point })));
+      return data;
+    }
+
     // Opened from file://, the browser refuses fetch(): the page has to be served.
     async function start() {
       try {
         const response = await fetch(SITE_FILE_URL, { cache: 'no-store' });
         if (!response.ok) throw new Error(`${SITE_FILE_URL} : HTTP ${response.status}`);
-        siteBytes = await response.arrayBuffer();
-        siteFile = await readRoutesFile(siteBytes);
+        siteData = await response.json();
+        readVoyage(structuredClone(siteData), SITE_FILE_URL);
       } catch (error) {
         side.innerHTML =
-          `<h2>Impossible d'afficher le parcours</h2><p>${escapeHtml(error.message)}</p>` +
-          `<p>Lance <code>./update.sh</code>, puis <code>python3 -m http.server</code> à la racine du projet, ` +
-          `et ouvre http://localhost:8000/app/.</p>`;
+          `<h2>Impossible d'afficher le voyage</h2><p>${escapeHtml(error.message)}</p>` +
+          `<p>Lance <code>python3 -m http.server</code> à la racine du projet, et ouvre http://localhost:8000/app/.</p>`;
         return;
       }
-      const kept = await storeGet(KEPT_FILE);
       const keptDelays = await storeGet(DELAYS_KEY);
       if (keptDelays && typeof keptDelays === 'object') {
         Object.entries(keptDelays).forEach(([key, days]) => Number(days) > 0 && delays.set(key, Number(days)));
       }
-      const legacy = await legacyPassages;
-      if (kept) {
+      const kept = await storeGet(KEPT_FILE);
+      if (kept?.data) {
         try {
-          useFile(await readRoutesFile(kept.bytes), kept.bytes, kept);
+          useFile(readVoyage(kept.data, kept.name), { origin: kept.origin, changed: kept.changed, handle: kept.handle ?? null });
           return;
         } catch (error) {
-          showMessage(`Le fichier gardé dans ce navigateur ne se lit plus (${error.message}) : retour au fichier du site.`, 'error');
+          showMessage(`Le voyage gardé dans ce navigateur ne se lit plus (${error.message}) : retour au fichier du site.`, 'error');
         }
       }
-      if (Object.keys(legacy).length) {
-        const manual = { ...manualOf(siteFile) };
-        for (const [key, passages] of Object.entries(legacy)) {
-          const route = siteFile.routes.find(one => one.leg['Étape'] === key && one.name === ROUTE_NAMES.auto);
-          if (route) manual[key] = { mode: route.mode, passages };
+      const old = await storeGet(OLD_KEPT_FILE);
+      if (old?.bytes) {
+        try {
+          const data = await oldKeptVoyage(old);
+          const name = (old.origin === 'site' ? SITE_FILE_URL : 'NJORD_2027.voyage.json');
+          useFile(readVoyage(data, name), { origin: 'opened', changed: true });
+          storeDelete(OLD_KEPT_FILE);
+          showMessage(`Le fichier de parcours que ce navigateur gardait, ses modifications comprises, est devenu un fichier ` +
+            `de voyage : « Enregistrer » l'écrit en ${name}.`);
+          return;
+        } catch (error) {
+          storeDelete(OLD_KEPT_FILE);
+          showMessage(`Le fichier de parcours gardé dans ce navigateur ne se lit plus (${error.message}).`, 'error');
         }
-        useFile(siteFile, siteBytes, { origin: 'site', manual, changed: true });
-        showMessage(`Les parcours manuels que la carte gardait dans ce navigateur sont repris (étapes ${Object.keys(legacy).join(', ')}) : ` +
-          `« Enregistrer » les met dans le fichier de parcours.`);
-        return;
       }
-      useFile(siteFile, siteBytes, { origin: 'site' });
+      useFile(readVoyage(structuredClone(siteData), SITE_FILE_URL), { origin: 'site' });
     }
 
     start();

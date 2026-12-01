@@ -1,7 +1,6 @@
-// Shortest path by sea through the coast mask tools/export_voyage.py writes, with the rules of
-// tools/sea_route.py: a mile closer to the coast than the export's distance costs ten, land is
-// closed, and the grid path is pulled taut into a few segments. It runs on the mask's grid rather
-// than on one of its own, so it may differ from the exported path by a mile or two.
+// Shortest path by sea through the coast mask (coast-mask.js, tools/sea_mask.py): a mile closer to
+// the coast than the mask's strip costs ten, land is closed, and the grid path is pulled taut into a
+// few segments. Runs in the page and in sea-worker.js.
 
 const SEA_NEAR_COAST_COST = 10;
 const SEA_MARGIN = 1.5;
@@ -87,7 +86,7 @@ function seaWindow(mask, from, to, margin) {
       const [row, col] = [top + r, left + c];
       // The mask reaches 4° around every route: beyond it, a passage far offshore is in open sea.
       const outside = row < 0 || col < 0 || row >= mask.height || col >= mask.width;
-      const level = outside ? 0 : mask.data[4 * (row * mask.width + col)];
+      const level = outside ? 0 : mask.data[row * mask.width + col];
       weight[r * cols + c] = level < 64 ? 1 : level < 192 ? SEA_NEAR_COAST_COST : Infinity;
     }
   }

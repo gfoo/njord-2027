@@ -256,7 +256,7 @@
       <li><span class="state done">fait</span><div><b>Poser les points de vigilance sur la carte</b> : dans une étape,
         un clic à l'endroit, puis son type (courant, haut-fond, trafic, zone réglementée, port, abri…), son niveau
         (danger, attention, info), ce qu'il faut savoir, sa source, et « à revérifier » quand le fait change. Ils
-        sont rangés dans le fichier des parcours et partent dans le GPX et le KML de l'étape.</div></li>
+        sont rangés dans le fichier de voyage et partent dans le GPX et le KML de l'étape.</div></li>
       <li><span class="state decide">à décider</span><div><b>Le contenu des points de vigilance</b> : dangers, courants et
         marée là où ils comptent, trafic, zones d'orques, abris ; le fait propre à un lieu, avec sa source. Pas les
         consignes valables partout : elles ne décident rien.
@@ -279,22 +279,33 @@
         <div class="decision"><b>À décider :</b> ce qu'est une fenêtre pour ce bateau et cet équipage : vent maximal,
           direction, durée. Et ce que réservent les jours à terre de la seconde moitié, à partir des Pays-Bas :
           escales, visites, attente de la météo, marées et écluses.</div></div></li>
-      <li><span class="state decide">à décider</span><div><b>L'autonomie</b> : l'étape la plus longue sans escale
-        tient-elle en eau, vivres, gasoil et énergie ?
-        Le gasoil est déjà compté (plus haut), en valeurs d'essai.
-        <div class="decision"><b>À décider :</b> les chiffres du bateau : eau, batteries, consommation par personne
-          et par jour. Le logiciel n'en invente aucun.</div></div></li>
+      <li><span class="state decide">à décider</span><div><b>L'autonomie au pire</b> : chaque étape à son pire (son
+        parcours le plus long à travers ses zones, l'année la plus lente de 2016 à 2025, celle qui demande le plus de
+        moteur pour le gasoil, plus des jours d'attente de la météo), et ce qu'il faut depuis le dernier plein :
+        gasoil, eau, vivres en jours, en rouge au-delà de ce que le bateau emporte. Une escale où l'on trouve gasoil,
+        eau ou vivres refait le plein ; une escale dont on ne sait rien ne le refait pas. Valeurs d'essai : eau
+        300 L (fiche du chantier), 4 à bord, 4 L par personne et par jour, 2 jours d'attente ; les vivres emportés
+        sont à renseigner. <a href="index.html#voyage">Le voyage</a>
+        <div class="decision"><b>À décider :</b> les chiffres du bateau et de l'équipage : eau, vivres, nombre à
+          bord, consommation par personne et par jour, batteries ; et, escale par escale, où l'on trouve gasoil, eau et
+          vivres. Le logiciel n'en invente aucun.</div></div></li>
     </ul>
 
     <h4>P — Planifier, à l'échelle du voyage</h4>
     <ul class="needs">
       <li><span class="state done">fait</span><div><b>Une variante de route par étape</b> : le parcours manuel, comparé au
-        parcours auto sur la distance, le vent et la marge, enregistré dans le fichier des parcours.</div></li>
-      <li><span class="state decide">à décider</span><div><b>Les escales en zones, et les abris de repli</b> : pour chaque
-        escale, les ports candidats, celui de référence pour les calculs, la date à laquelle on fixe ; les abris en
-        route.
-        <div class="decision"><b>À décider :</b> les ports candidats de chaque escale, et combien de jours avant le
-          départ on fixe le port.</div></div></li>
+        parcours auto sur la distance, le vent et la marge, enregistré dans le fichier de voyage.</div></li>
+      <li><span class="state decide">à décider</span><div><b>Les escales en zones</b> : une escale est fixe, ou une
+        zone dessinée sur la carte avec ses ports et mouillages candidats, celui de référence pour les parcours et la
+        frise, la date à laquelle on choisit. La carte donne pour chaque étape la distance et la durée la plus courte,
+        la plus longue et la moyenne selon l'endroit de la zone, et pour chaque candidat ses deux étapes. Pour
+        chercher les candidats : OpenStreetMap (ports, marinas, mouillages, gasoil, eau, commerces) et les aéroports
+        les plus proches, pour faire venir l'équipage. Cinq escales fixes, choisies le 30.11.2026 : Porto Ottiolu,
+        A Coruña, Falmouth, IJmuiden, Bergen ; les dix autres sont des zones à dessiner.
+        <div class="decision"><b>À décider :</b> le contour de chaque zone et ses candidats, ce qu'on trouve dans
+          chacun, et combien de jours avant le départ on fixe le port.</div></div></li>
+      <li><span class="state coming">à venir</span><div><b>Les abris de repli</b> en route, surtout sur les tronçons
+        exposés : en points de vigilance « Abri », ou comme candidats d'une zone.</div></li>
       <li><span class="state done">fait</span><div><b>Le rayon d'une journée</b> : depuis le voilier de la frise, la mer
         qu'il atteint en un jour par le plus court chemin en mer, à la vitesse moyenne : 24 h pour une étape jour et
         nuit, du lever au coucher du soleil pour une étape de jour (environ 60 milles en Sardaigne début avril, plus de

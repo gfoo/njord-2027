@@ -1,4 +1,4 @@
-// What the map keeps in the browser across visits: the routes file being worked on, and the hours of
+// What the map keeps in the browser across visits: the voyage file being worked on, and the hours of
 // wind already asked from Open-Meteo, whose quota is counted per connection and per day. IndexedDB,
 // since the hours outgrow the few megabytes of localStorage. A browser that refuses storage (a
 // private window, say) keeps them for the visit only.
@@ -50,10 +50,9 @@ async function storeDelete(key) {
   await storeRequest('readwrite', table => table.delete(key));
 }
 
-// Earlier versions of the page kept the hours, and each leg's manual passages, in localStorage
-// under `njord.`: the hours move here, the passages are handed to the page, the rest goes.
-const legacyPassages = (async () => {
-  const passages = {};
+// Earlier versions of the page kept the hours of wind in localStorage under `njord.`: they move here,
+// the rest goes.
+(async () => {
   let keys = [];
   try {
     keys = Object.keys(localStorage).filter(key => key.startsWith('njord.'));
@@ -65,11 +64,9 @@ const legacyPassages = (async () => {
     try {
       const value = JSON.parse(localStorage.getItem(key));
       if (name.startsWith('hours|') && typeof value === 'string') await storeSet(name, value);
-      if (name.startsWith('trial|') && Array.isArray(value)) passages[name.slice('trial|'.length)] = value;
     } catch {
       // An entry that no longer reads is dropped with the others.
     }
     localStorage.removeItem(key);
   }
-  return passages;
 })();

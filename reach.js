@@ -1,5 +1,5 @@
 // The sea a boat reaches within so many miles of a point, by the shortest way through the coast
-// mask (sea-mask.png, written by the export): land closed, the strip along the coast open, since
+// mask (coast-mask.js): land closed, the strip along the coast open, since
 // harbours lie there. Drawn as an image laid on the map, row by row in its projection.
 
 const REACH_FILL = [15, 139, 109];
