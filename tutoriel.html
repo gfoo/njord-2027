@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apprendre la carte — NJORD 2027</title>
+  <style>
+    :root {
+      --navy: #17365d;
+      --sea: #1f6f78;
+      --paper: #f6efdc;
+      --card: #fbf7ec;
+      --ink: #1d2b3a;
+      --muted: #55606e;
+      --rule: rgba(23, 54, 93, 0.22);
+      --watch: #a8730c;
+      --apem: #3d4f8a;
+      --apem-bg: #eceff8;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 Georgia, 'Times New Roman', serif; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 0 16px; }
+    a { color: var(--navy); }
+    h1, h2, h3 { color: var(--navy); line-height: 1.25; }
+    h1 { margin: 0; font-size: 1.75rem; color: #fff; }
+    h2 { margin: 0 0 4px; font-size: 1.35rem; }
+    h3 { margin: 18px 0 6px; font-size: 1.02rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    p { margin: 0 0 10px; }
+    ul, ol { margin: 0 0 10px; padding-left: 1.4em; }
+    li { margin-bottom: 5px; }
+    table { border-collapse: collapse; margin: 4px 0 10px; font-size: 0.95rem; }
+    th, td { padding: 3px 10px 3px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+    .small { font-size: 0.9rem; color: var(--muted); }
+    kbd, .ui { font-family: system-ui, sans-serif; font-size: 0.88em; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px;
+      background: #fff; white-space: nowrap; }
+
+    header { background: var(--navy); color: #fff; padding: 14px 0 18px; }
+    header a { color: #fff; }
+    header .back { display: inline-block; margin-bottom: 10px; font-size: 0.9rem; }
+    header .kicker { font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+    header .sub { margin-top: 6px; opacity: 0.9; }
+
+    .box { margin: 18px 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
+    .box h2 { font-size: 1.1rem; }
+    .box h3 { font-size: 0.95rem; }
+    .times { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+    .times > div { padding: 8px 12px; border-left: 3px solid var(--apem); background: var(--apem-bg); font-size: 0.95rem; }
+    .times .q { margin-bottom: 4px; font-style: italic; }
+    .times .ex { margin-top: 6px; font-size: 0.9rem; color: var(--muted); }
+    .times b { color: var(--apem); }
+    .times .sea { border-left-style: dashed; }
+
+    .lessons { list-style: none; padding-left: 0; }
+    .lessons li { display: grid; grid-template-columns: 2.2em 1fr; gap: 0.5em; align-items: baseline; margin-bottom: 4px; }
+    .lessons .n { color: var(--navy); font-weight: bold; }
+    .part { margin: 14px 0 4px; font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--apem); }
+    .part i { text-transform: none; letter-spacing: 0; color: var(--muted); }
+
+    .lesson { margin: 34px 0; padding: 16px 18px 12px; background: var(--card); border: 1px solid var(--rule); border-top: 4px solid var(--navy);
+      border-radius: 6px; }
+    .lesson .kicker { font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+    .lesson .goal { margin: 6px 0 12px; font-style: italic; }
+    .lesson video { display: block; width: 100%; height: auto; border-radius: 4px; background: #0d1f35; }
+    .lesson .soon { padding: 28px 12px; border: 1px dashed var(--rule); border-radius: 4px; text-align: center; color: var(--muted); }
+    .lesson .length { margin-top: 4px; font-size: 0.85rem; color: var(--muted); text-align: right; }
+    .lesson ol li::marker { color: var(--navy); font-weight: bold; }
+    .open { display: inline-block; margin: 2px 0 10px; padding: 6px 12px; border-radius: 4px; background: var(--navy); color: #fff;
+      font-family: system-ui, sans-serif; font-size: 0.95rem; text-decoration: none; }
+    .keep { padding: 8px 12px; border-left: 3px solid var(--sea); background: #eef4f2; }
+    .keep ul { margin: 0; }
+    .note { margin-top: 10px; padding: 6px 12px; border-left: 3px solid var(--watch); background: #f8ecd0; font-size: 0.95rem; }
+    .apem { margin: 14px 0 4px; padding: 8px 12px 4px; border: 1px solid var(--apem); border-radius: 4px; background: var(--apem-bg); font-size: 0.95rem; }
+    .apem .head { margin-bottom: 4px; font-family: system-ui, sans-serif; font-size: 0.85rem; color: var(--apem); }
+    .apem .letter { display: inline-block; min-width: 1.5em; margin-right: 6px; padding: 0 5px; border-radius: 3px; background: var(--apem);
+      color: #fff; font-weight: bold; text-align: center; }
+    .apem p { margin: 0 0 6px; }
+
+    footer { margin: 40px 0 0; padding: 14px 0 24px; border-top: 1px solid var(--rule); font-size: 0.85rem; color: var(--muted); }
+
+    @media (max-width: 600px) {
+      body { font-size: 16px; }
+      .lesson { padding: 12px 12px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="back" href="index.html?voyage=NJORD_2027.voyage.json#voyage">← La carte de NJORD</a>
+      <div class="kicker">NJORD — Way to Norway 2027</div>
+      <h1>Apprendre la carte</h1>
+      <div class="sub">Leçon après leçon, on prépare tout le voyage, de Porto Ottiolu à Bergen, comme le capitaine l'aurait fait avec la
+        carte, en suivant la méthode APEM.</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="box">
+      <h2>Avant de commencer</h2>
+      <ul>
+        <li>Sur une tablette ou un ordinateur : sur un téléphone, la carte se regarde seulement.</li>
+        <li>On construit tout le voyage à la main, escale après escale, avec les dates du classeur du capitaine. Les ports ajoutés pour
+          l'exemple (Ciutadella, les escales de la Manche) sont marqués « exemple, à vérifier » : ce n'est pas une décision.</li>
+        <li>Chaque leçon : une vidéo d'une à deux minutes, puis les mêmes gestes à refaire, sur la carte ouverte dans un autre onglet.</li>
+        <li>Ce qu'on construit reste dans le navigateur, d'une leçon à l'autre, même après l'avoir fermé. Le fichier du vrai voyage
+          NJORD n'est pas touché.</li>
+        <li>Le navigateur ne garde qu'un voyage à la fois, le dernier travaillé : après une leçon, le lien de NJORD rouvre le voyage du
+          tutoriel. <span class="ui">Fichier du site</span>, en haut à droite, revient au vrai NJORD, et le voyage du tutoriel s'efface
+          s'il n'a pas été enregistré (leçon 17).</li>
+        <li>Pour tout recommencer : <span class="ui">Nouveau…</span>, en haut à droite de la carte.</li>
+        <li>La carte prépare le voyage : elle ne remplace ni une carte marine, ni l'annuaire des marées, ni la météo du jour.</li>
+      </ul>
+    </div>
+
+    <div class="box" id="apem">
+      <h2>APEM, le fil conducteur</h2>
+      <p>APEM est la méthode de préparation de navigation de l'Organisation maritime internationale : résolution A.893(21) de 1999,
+        lignes directrices pour la préparation des voyages, d'abord pour les navires de commerce. La convention SOLAS, chapitre V, fait
+        de la préparation de la navigation une obligation pour qui prend la mer, plaisance comprise, rappelle la RYA, qui l'enseigne
+        sous le nom d'APEM : <i>Appraisal, Planning, Execution, Monitoring</i>. Un cadre de bon sens, proche de « prévoir, faire,
+        vérifier, corriger ».</p>
+      <p class="small">Chaque temps illustré par l'étape 03, Carthagène → Cadix, par le détroit de Gibraltar.</p>
+      <div class="times">
+        <div>
+          <b>A — Évaluer</b>
+          <div class="q">Est-ce faisable, et qu'est-ce qui peut mal tourner ?</div>
+          Rassembler l'information : cartes, guide nautique, marées et courants, climat de la saison, avis aux navigateurs, état du
+          bateau, expérience de l'équipage. Repérer les dangers, les abris, les ports de repli.
+          <div class="ex">Étape 03 : courant contraire dans le détroit, Poniente de face, trafic intense, orques ; attente possible à
+            Gibraltar, La Línea ou Ceuta.</div>
+        </div>
+        <div>
+          <b>P — Planifier</b>
+          <div class="q">Par où, quand, et que fait-on si… ?</div>
+          Tracer la route et ses points de passage, garder ses distances aux dangers, choisir l'heure de passage aux endroits critiques,
+          fixer les points de décision et les plans de repli.
+          <div class="ex">Étape 03 : départ calculé à rebours de l'heure de passage du détroit ; A route directe, B départ retardé, C on
+            reste au port.</div>
+        </div>
+        <div class="sea">
+          <b>E — Exécuter</b>
+          <div class="q">On part ?</div>
+          La veille ou le jour même, avec la météo réelle : confirmer ou adapter le plan, décider GO / NO GO, prévenir à terre.
+          <div class="ex">Étape 03 : NO GO si le Poniente souffle fort dans le détroit, ou si l'arrivée tombe de nuit.</div>
+        </div>
+        <div class="sea">
+          <b>M — Surveiller</b>
+          <div class="q">Est-on toujours dans le plan ?</div>
+          En mer : position, écart à la route, vent et courant réels contre prévus. Aux points de décision, continuer, attendre ou se
+          dérouter vers un abri.
+          <div class="ex">Étape 03 : au large de Tarifa, le courant tourne-t-il comme prévu ? Sinon, attendre à l'abri plutôt que forcer.</div>
+        </div>
+      </div>
+      <p><b>Et après : le retour d'expérience.</b> Ce qui a marché ou non (météo, courant, approche, formalités) sert à préparer l'étape
+        suivante.</p>
+      <h3>Ce que la carte en fait</h3>
+      <ul>
+        <li><b>Elle évalue et planifie</b> : les leçons 1 à 9 suivent le temps A, les leçons 10 à 17 le temps P.</li>
+        <li><b>Exécuter et surveiller se jouent en mer</b>, avec la météo réelle, le traceur et l'annuaire des marées. La carte s'arrête
+          là où ces outils commencent : elle leur passe le plan (leçon 17), et l'encadré <a href="#en-mer">E et M</a>, à la fin, dit ce
+          qu'on peut encore lui demander.</li>
+        <li><b>APEM est pensée pour une traversée</b> de quelques heures ou de quelques jours, préparée la veille avec la vraie météo.
+          Des mois avant, il n'y a pas de prévision : la statistique, le vent des dix dernières années, la remplace.</li>
+        <li><b>Elle ne parle ni de relèves ni de billets d'avion</b>, qui sont pourtant la principale source de pression de ce voyage :
+          la carte les ajoute (marges, retards, aéroports).</li>
+      </ul>
+      <p class="small">Sources : <a href="https://en.wikipedia.org/wiki/Passage_planning">Passage planning (Wikipedia)</a> ·
+        <a href="https://www.rya.org.uk/water-safety/passage-planning-and-navigation/passage-planning/">RYA, Passage planning</a> ·
+        <a href="https://www.firstclasssailing.com/blog/?p=7060">First Class Sailing, APEM</a></p>
+    </div>
+
+    <nav class="box" aria-label="Les leçons">
+      <h2>Les leçons</h2>
+      <div class="part">A — Évaluer <i>· est-ce faisable, qu'est-ce qui peut mal tourner ?</i></div>
+      <ol class="lessons">
+        <li><span class="n">1</span><a href="#lecon-1">La carte vide, la première étape</a></li>
+        <li><span class="n">2</span><a href="#lecon-2">La Méditerranée</a></li>
+        <li><span class="n">3</span><a href="#lecon-3">Jusqu'à Bergen</a></li>
+        <li><span class="n">4</span><a href="#lecon-4">Le bateau</a></li>
+        <li><span class="n">5</span><a href="#lecon-5">Le vent</a></li>
+        <li><span class="n">6</span><a href="#lecon-6">Lire le voyage</a></li>
+        <li><span class="n">7</span><a href="#lecon-7">La mer : balisage, profondeurs, courants</a></li>
+        <li><span class="n">8</span><a href="#lecon-8">Les ports : avitaillement et aéroports</a></li>
+        <li><span class="n">9</span><a href="#lecon-9">Les dangers : points de vigilance</a></li>
+      </ol>
+      <div class="part">P — Planifier <i>· par où, quand, et que fait-on si… ?</i></div>
+      <ol class="lessons">
+        <li><span class="n">10</span><a href="#lecon-10">Par le sud de la Sardaigne</a></li>
+        <li><span class="n">11</span><a href="#lecon-11">Au large du Portugal</a></li>
+        <li><span class="n">12</span><a href="#lecon-12">L'arrivée en zone : Minorque</a></li>
+        <li><span class="n">13</span><a href="#lecon-13">La Manche de jour, en cabotage</a></li>
+        <li><span class="n">14</span><a href="#lecon-14">Le canal de Kiel</a></li>
+        <li><span class="n">15</span><a href="#lecon-15">L'autonomie au pire</a></li>
+        <li><span class="n">16</span><a href="#lecon-16">Et si on part en retard ?</a></li>
+        <li><span class="n">17</span><a href="#lecon-17">Remettre le plan au bord</a></li>
+      </ol>
+      <div class="part">E et M — en mer <i>· on part ? est-on toujours dans le plan ?</i></div>
+      <ol class="lessons">
+        <li><span class="n">·</span><a href="#en-mer">Ce que la carte ne fait pas, et ce qu'on peut encore lui demander</a></li>
+      </ol>
+    </nav>
+
+    <section class="lesson" id="lecon-1">
+      <div class="kicker">Leçon 1 · A — Évaluer</div>
+      <h2>La carte vide, la première étape</h2>
+      <p class="goal">Commencer le voyage sur une carte vide : son titre, son premier jour, Porto Ottiolu, Mahón.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-01.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Dans le panneau de droite, cliquer <span class="ui">Nouveau voyage</span>. Si la carte montre déjà un voyage, cliquer
+          <span class="ui">Nouveau…</span> en haut à droite.</li>
+        <li>Titre : <b>NJORD 2027</b> ; premier jour : <b>1er avril 2027</b>. Puis <span class="ui">Poser le départ et l'arrivée</span>.</li>
+        <li>Zoomer sur la Sardaigne et les Baléares (molette, ou <kbd>+</kbd> et <kbd>−</kbd>), puis cliquer sur Porto Ottiolu, sur la côte
+          est de la Sardaigne, puis sur Mahón, à Minorque.</li>
+        <li>Sous « Escales », remplacer « Départ » par <b>Porto Ottiolu</b> et « Arrivée » par <b>Mahón</b>, chaque fois avec <kbd>Entrée</kbd>.</li>
+        <li>Sur la ligne « Titre · du … au … », mettre l'arrivée au <b>7 avril 2027</b>.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>La route tracée est le plus court chemin par la mer, à 2 milles des côtes : une aide pour préparer, pas une route à suivre.</li>
+          <li>Le nom des escales et les dates se tapent dans le panneau de l'étape.</li>
+          <li>« modifié », en haut : le voyage est gardé dans ce navigateur jusqu'à <span class="ui">Enregistrer</span> (leçon 17).</li>
+        </ul>
+      </div>
+      <p class="note">Sur un téléphone, la carte se regarde seulement : la carte, la frise puis le panneau défilent l'un sous l'autre, et
+        rien ne modifie le voyage, ni dessin ni « Enregistrer ». On y ouvre le fichier enregistré pour l'avoir à bord ; GPX, KML et retard
+        simulé restent.</p>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> d'où, où et quand, le squelette de l'étape tel que le capitaine l'a prévu.</p>
+        <p><b>Dans le plan :</b> ✓ le départ, l'arrivée et les dates de l'étape 01.</p>
+        <p>Évaluer commence par rassembler ce qu'on sait, avant de tracer quoi que ce soit.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-2">
+      <div class="kicker">Leçon 2 · A — Évaluer</div>
+      <h2>La Méditerranée</h2>
+      <p class="goal">Prolonger le voyage jusqu'à Lagos, et corriger la chaîne des escales : en insérer une, en retirer une.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-02.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Cliquer l'onglet <span class="ui">Voyage</span>, en haut à gauche, puis <span class="ui">Ajouter une escale au bout du voyage</span>.</li>
+        <li>Cliquer sur Carthagène. L'étape 02 s'ouvre, de Mahón à « Nouvelle escale ».</li>
+        <li>Nommer l'escale <b>Carthagène</b> ; dates de l'étape : du <b>8</b> au <b>15 avril</b>.</li>
+        <li>De même : <b>Cadix</b>, du 16 au 23 avril, puis <b>Lagos</b>, au Portugal, du 24 au 28 avril.</li>
+        <li>Pour essayer : dans l'étape 02, <span class="ui">Insérer une escale dans l'étape</span> puis un clic sur Ibiza ; l'étape se
+          coupe en deux. Puis, sous l'escale d'Ibiza, <span class="ui">Retirer l'escale</span>, deux clics : l'étape se refait.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Une nouvelle étape reçoit des dates proposées, deux jours d'escale puis la vitesse moyenne : les corriger.</li>
+          <li>Insérer une escale partage les dates de l'étape au prorata des distances ; la retirer rend une seule étape.</li>
+          <li>Les étapes se renumérotent d'elles-mêmes. L'adresse de la page garde l'étape ouverte : <code>#etape-02</code>.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> la chaîne des escales se construit et se corrige, sans rien perdre de ce qui est fait.</p>
+        <p><b>Dans le plan :</b> ✓ la Méditerranée, quatre étapes et leurs dates.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-3">
+      <div class="kicker">Leçon 3 · A — Évaluer</div>
+      <h2>Jusqu'à Bergen</h2>
+      <p class="goal">Poser tout le reste du voyage, le même geste répété, avec les dates du classeur.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-03.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Pour chaque escale ci-dessous : <span class="ui">Voyage</span>, <span class="ui">Ajouter une escale au bout du voyage</span>,
+          un clic sur le port, son nom, les dates de l'étape.</li>
+      </ol>
+      <table>
+        <tr><th>Étape</th><th>Arrivée</th><th>Dates</th></tr>
+        <tr><td>05</td><td>A Coruña</td><td>29 avril – 8 mai</td></tr>
+        <tr><td>06</td><td>Falmouth</td><td>9 – 17 mai</td></tr>
+        <tr><td>07</td><td>Côte est anglaise (port à préciser)</td><td>18 – 24 mai</td></tr>
+        <tr><td>08</td><td>IJmuiden</td><td>25 – 28 mai</td></tr>
+        <tr><td>09</td><td>West-Terschelling</td><td>29 mai – 3 juin</td></tr>
+        <tr><td>10</td><td>Cuxhaven</td><td>4 – 10 juin</td></tr>
+        <tr><td>11</td><td>Laboe (baie de Kiel)</td><td>11 – 15 juin</td></tr>
+        <tr><td>12</td><td>Port danois (selon la météo)</td><td>16 – 23 juin</td></tr>
+        <tr><td>13</td><td>Côte sud de Norvège (à confirmer)</td><td>24 – 30 juin</td></tr>
+        <tr><td>14</td><td>Bergen</td><td>1er – 15 juillet</td></tr>
+      </table>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Un port pas encore choisi se pose à peu près : la leçon 12 en fait une zone.</li>
+          <li>Pour l'instant, Cuxhaven → Laboe fait le tour du Danemark par la mer : la leçon 14 passe par le canal.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> tout le voyage sous les yeux, et la longueur de chaque étape par la mer.</p>
+        <p><b>Dans le plan :</b> ✓ 14 étapes, de Porto Ottiolu à Bergen, aux dates du classeur.</p>
+        <p>On voit déjà où le voyage est long, ou serré dans ses dates.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-4">
+      <div class="kicker">Leçon 4 · A — Évaluer</div>
+      <h2>Le bateau</h2>
+      <p class="goal">Donner à la carte les chiffres du bateau : elle s'en sert pour toutes les durées, le moteur et l'autonomie.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-04.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Onglet <span class="ui">Voyage</span> : les réglages du bateau, en haut du panneau.</li>
+        <li>Voile : la vitesse moyenne, l'angle de remontée au vent, et au près : <span class="ui">tire des bords</span> ou
+          <span class="ui">au moteur</span>.</li>
+        <li>Moteur : sous quel vent on le met, à quelle vitesse, combien de litres à l'heure. Gasoil : le réservoir et la réserve.</li>
+        <li>Vivres et eau : l'équipage à bord, le réservoir d'eau, les litres par personne et par jour, les jours de vivres, les jours
+          d'attente météo au pire. Puis l'heure de départ.</li>
+        <li>Lire chaque <span class="ui">?</span> : d'où vient la valeur d'essai.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Les valeurs proposées sont des valeurs d'essai pour un Hallberg-Rassy 352 : à remplacer par les vrais chiffres.</li>
+          <li>Un réglage changé, toutes les durées, le moteur et l'autonomie se recalculent.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> le bateau tel qu'il est, avec ses limites : vitesse, près, moteur, réservoirs, équipage.</p>
+        <p><b>Dans le plan :</b> ✓ les chiffres du bateau, d'essai pour l'instant.</p>
+        <p>« L'état du bateau » fait partie de ce qu'APEM demande d'évaluer.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-5">
+      <div class="kicker">Leçon 5 · A — Évaluer</div>
+      <h2>Le vent</h2>
+      <p class="goal">Lire le vent qu'a connu chaque étape ces dix dernières années, à ses dates : le près, le portant, les coups de vent.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-05.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>03</b>, Carthagène → Cadix. La première fois, le vent se calcule : une barre de progression.</li>
+        <li>Lire la période : les dates de l'étape, 15 jours de marge de chaque côté, chaque année de 2016 à 2025.</li>
+        <li>Survoler les pétales de la rose : la part du temps, force par force. Cliquer le <span class="ui">?</span> de l'échelle de
+          Beaufort.</li>
+        <li>Dans le tableau, lire le près, la force 6 et 7, et « Vent de face selon les années ».</li>
+        <li>Dans <span class="ui">Voyage</span>, <span class="ui">Calculer leur vent</span> calcule toutes les étapes l'une après l'autre.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Le vent de dix ans aux dates de l'étape : une statistique, pas une prévision. Les points d'où il vient s'affichent sur la carte.</li>
+          <li>La rose est vue du bateau, l'avant en haut : un pétale, d'où vient le vent par rapport au bateau.</li>
+          <li>Tout le voyage, c'est quelques minutes la première fois. Si Open-Meteo impose une pause, la carte affiche un compte à rebours
+            et reprend seule ; ce qu'il a répondu reste gardé dans le navigateur.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> le climat de la saison, étape par étape : où l'on sera au près, et combien de coups de vent.</p>
+        <p><b>Dans le plan :</b> ✓ le vent de toutes les étapes.</p>
+        <p>Des mois avant, il n'y a pas de prévision : la statistique des dix dernières années en tient lieu.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-6">
+      <div class="kicker">Leçon 6 · A — Évaluer</div>
+      <h2>Lire le voyage</h2>
+      <p class="goal">Savoir si chaque étape tient dans ses dates, et où est le bateau à chaque heure.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-06.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Onglet <span class="ui">Voyage</span> : lire le tableau, étape par étape. Cliquer le <span class="ui">?</span> de « Marge ».</li>
+        <li>Cliquer une ligne du tableau : l'étape s'ouvre.</li>
+        <li>Sous la carte, glisser le curseur de la frise : le voilier avance, la ligne au-dessus dit où il est et s'il arrive de jour ou
+          de nuit. Aussi : la molette (3 h, un jour avec <kbd>Maj</kbd>), les flèches (une heure, un jour avec <kbd>Page</kbd>).</li>
+        <li>Survoler une barre de la frise : les dates de l'étape, son départ, son arrivée, sa marge. Cliquer le voilier : son étape s'ouvre.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>La marge : les jours prévus moins le temps en mer. Elle dit le temps qui reste pour attendre la météo.</li>
+          <li>La frise : le cadre, les dates prévues ; la barre, le temps en mer ; en rouge, une arrivée après sa date.</li>
+          <li>Les heures sont en UTC.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Est-ce faisable ? »</div>
+        <p><b>Acquis :</b> la réponse à « est-ce faisable ? », étape par étape : le temps en mer contre les jours prévus.</p>
+        <p><b>Dans le plan :</b> ✓ les étapes serrées, repérées.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-7">
+      <div class="kicker">Leçon 7 · A — Évaluer</div>
+      <h2>La mer : balisage, profondeurs, courants</h2>
+      <p class="goal">Regarder la mer elle-même : les fonds de carte, le balisage et les rails de trafic, les profondeurs, les courants forts.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-07.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>En bas à droite de la carte, le choix des couches : quatre fonds (OpenStreetMap, Esri gris clair, Esri océans, Esri
+          satellite), et par-dessus le balisage, les profondeurs en couleurs, les courbes de profondeur.</li>
+        <li>Zoomer sur le pas de Calais : le balisage montre les rails de trafic.</li>
+        <li>Cocher les profondeurs ; zoomer près d'une côte : les courbes de 20 et 10 m, puis de 5 m. Cliquer sur la mer : la profondeur
+          moyenne à cet endroit.</li>
+        <li>Ouvrir l'étape <b>03</b> : les courants forts du détroit, sur la carte et dans le panneau.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Les profondeurs EMODnet sont des moyennes par carré d'environ 100 m : une roche plus petite n'y est pas. Pas pour naviguer.</li>
+          <li>Les courants viennent d'un modèle à mailles de 8 km : il manque les raz et les pointes. Pas de zone n'est pas pas de courant.</li>
+          <li>La marée elle-même se prépare avec l'annuaire, aux endroits où elle compte (leçon 13).</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Qu'est-ce qui peut mal tourner ? »</div>
+        <p><b>Acquis :</b> les dangers de la mer elle-même : trafic, petits fonds, courants forts.</p>
+        <p><b>Dans le plan :</b> ✓ les courants forts de chaque route, et les passages à regarder sur la carte marine.</p>
+        <p>APEM demande « cartes, marées et courants » : la carte en donne un premier aperçu, la carte marine fait foi.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-8">
+      <div class="kicker">Leçon 8 · A — Évaluer</div>
+      <h2>Les ports : avitaillement et aéroports</h2>
+      <p class="goal">Noter ce qu'offre une escale, d'où vient l'information, et comment l'équipage y arrive.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-08.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>05</b>, Lagos → A Coruña. Sous « Escales », l'arrivée : A Coruña, escale fixe.</li>
+        <li>Gasoil, eau, vivres : <span class="ui">oui</span>, <span class="ui">non</span> ou <span class="ui">?</span>. Source : d'où vient
+          l'information.</li>
+        <li>Lire les trois aéroports les plus proches, avec des vols réguliers.</li>
+        <li><span class="ui">Chercher dans OpenStreetMap</span> : ce qu'OpenStreetMap connaît autour du port (fonction encore peu essayée).</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Un « oui » refait le plein dans l'autonomie au pire (leçon 15) ; un « ? » ne compte pour rien.</li>
+          <li>Les aéroports sont à vol d'oiseau : dans un fjord ou une île, la route peut être bien plus longue.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Qu'est-ce qui peut mal tourner ? »</div>
+        <p><b>Acquis :</b> ce qu'on trouve à chaque escale, et comment s'y font les relèves.</p>
+        <p><b>Dans le plan :</b> ✓ les ports où l'on avitaille, avec leur source ; les aéroports des relèves.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-9">
+      <div class="kicker">Leçon 9 · A — Évaluer</div>
+      <h2>Les dangers : points de vigilance</h2>
+      <p class="goal">Poser sur la carte ce qu'on sait des dangers d'une étape, chacun avec sa source.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-09.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>03</b>. Sous « Points de vigilance », <span class="ui">Ajouter un point</span>, puis un clic dans le détroit
+          de Gibraltar.</li>
+        <li>Type <b>Courant</b>, niveau <b>Attention</b>, un titre, ce qu'il faut savoir, la source (un lien), et
+          <span class="ui">À revérifier</span> pour un fait qui change.</li>
+        <li><span class="ui">Terminer</span>. Le point se glisse sur la carte tant que son formulaire est ouvert.</li>
+        <li>De même dans l'étape <b>05</b> : un point <b>Danger</b> pour les orques au large du Portugal.</li>
+        <li>Dans <span class="ui">Voyage</span>, tous les points se voient ensemble.</li>
+      </ol>
+      <p class="small">Les deux exemples et leurs sources : le passage du détroit
+        (<a href="https://blog.noforeignland.com/transiting-the-straits-of-gibraltar/">noforeignland</a>), les orques
+        (<a href="https://www.theca.org.uk/node/64925">Cruising Association, 2025</a>).</p>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Rouge : danger ; jaune : attention ; bleu : information. Un « ? » au coin : à revérifier.</li>
+          <li>Les points partent dans le GPX (leçon 17), comme repères dans l'appli de navigation.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">A</span>Évaluer · « Qu'est-ce qui peut mal tourner ? »</div>
+        <p><b>Acquis :</b> chaque danger connu, à sa place, avec sa source et son niveau.</p>
+        <p><b>Dans le plan :</b> ✓ les points de vigilance de l'étude. L'évaluation est faite : on sait où le voyage est incertain.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-10">
+      <div class="kicker">Leçon 10 · P — Planifier</div>
+      <h2>Par le sud de la Sardaigne</h2>
+      <p class="goal">Comparer deux routes pour la même étape : par le nord et les Bouches de Bonifacio, ou par le sud de la Sardaigne.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-10.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>01</b>. Le parcours auto, en bleu, passe par les Bouches de Bonifacio.</li>
+        <li>Plus bas dans le panneau, cliquer <span class="ui">Créer un parcours manuel</span>.</li>
+        <li>Cliquer sur la carte au large du cap Carbonara, au sud-est de l'île, puis au sud, puis à l'ouest de Sant'Antioco. Un passage
+          mal placé se glisse, ou se retire d'un clic.</li>
+        <li>Cliquer <span class="ui">Terminer</span>. Le vent du parcours manuel se calcule.</li>
+        <li>Comparer : la longueur des deux parcours, les deux roses, les colonnes du tableau, les deux barres de l'étape 01 sur la frise.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Entre deux passages, la carte trouve le chemin par la mer ; un passage posé à terre est refusé.</li>
+          <li>Sur la frise, la suite du voyage suit le parcours manuel quand l'étape en a un. L'onglet de l'étape est souligné.</li>
+          <li><span class="ui">Supprimer le parcours manuel</span> revient au seul parcours auto.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Par où ? »</div>
+        <p><b>Acquis :</b> essayer une autre route et la juger sur des chiffres : distance, vent, durée, marge.</p>
+        <p><b>Dans le plan :</b> ✓ une variante pour l'étape 01.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-11">
+      <div class="kicker">Leçon 11 · P — Planifier</div>
+      <h2>Au large du Portugal</h2>
+      <p class="goal">Le long de la côte ou au large, pour remonter le Portugal au près ? Tracer la route du large, et laisser la carte
+        répondre.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-11.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>05</b>, Lagos → A Coruña : le parcours auto longe la côte.</li>
+        <li><span class="ui">Créer un parcours manuel</span>, puis quatre passages au large : au large du cap Saint-Vincent, de Lisbonne,
+          de Porto, puis du cap Finisterre, de 40 à 100 milles de la côte. <span class="ui">Terminer</span>.</li>
+        <li>Comparer, colonne à colonne : la distance, la part du temps au près, la force 6 et 7, la durée et la marge.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>On s'attend à moins de vent de face au large. Aux dates de l'étape, la carte dit le contraire : un peu plus de près, et plus de
+            force 6, pour une soixantaine de milles de plus.</li>
+          <li>L'avantage du large est ailleurs : loin des casiers et des filets, nombreux jusqu'à 6 milles de la côte, et de la mer de côte,
+            que la carte ne calcule pas.</li>
+          <li>La carte ne choisit pas : elle chiffre, et le capitaine décide.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Par où ? »</div>
+        <p><b>Acquis :</b> confronter une idée de navigateur aux chiffres, avant de la retenir.</p>
+        <p><b>Dans le plan :</b> ✓ la route de côte et celle du large, chiffrées ; le choix, au capitaine.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-12">
+      <div class="kicker">Leçon 12 · P — Planifier</div>
+      <h2>L'arrivée en zone : Minorque</h2>
+      <p class="goal">Quand le port d'arrivée n'est pas encore choisi : une zone, ses ports candidats, et ce que chacun change.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-12.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Étape <b>01</b>, sous « Escales » : à côté de « Arrivée : Mahón », passer de <span class="ui">escale fixe</span> à
+          <span class="ui">zone</span>.</li>
+        <li>Renommer l'escale <b>Minorque</b>.</li>
+        <li><span class="ui">Dessiner la zone</span>, puis quatre clics autour de l'île, et <span class="ui">Terminer</span>. Un sommet se
+          glisse, ou se retire d'un clic.</li>
+        <li><span class="ui">Ajouter un candidat</span>, puis un clic sur Ciutadella, à l'ouest de l'île. Nom : <b>Ciutadella</b> ; source :
+          d'où vient l'information. <span class="ui">Terminer</span>.</li>
+        <li>Lire, sous le candidat, ses deux étapes et l'aéroport le plus proche ; dans le tableau du vent, « Selon l'endroit des zones ».</li>
+        <li>Cocher Ciutadella comme référence : les étapes 01 et 02 se recalculent.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Une zone donne une fourchette : le chemin le plus court et le plus long jusqu'à elle, et la marge au pire.</li>
+          <li>Les candidats viennent du capitaine ou d'une source citée : la carte n'invente aucun port. Ici, Ciutadella est un exemple, « à
+            vérifier ».</li>
+          <li><span class="ui">Chercher dans OpenStreetMap</span> propose les ports et mouillages qu'OpenStreetMap connaît dans la zone
+            (fonction encore peu essayée).</li>
+          <li>« Choix du port le » note la date à laquelle il faudra décider.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Que fait-on si… ? »</div>
+        <p><b>Acquis :</b> garder le choix du port ouvert jusqu'à sa date, en sachant ce que chaque candidat change.</p>
+        <p><b>Dans le plan :</b> ✓ la zone de Minorque, ses candidats, la date du choix.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-13">
+      <div class="kicker">Leçon 13 · P — Planifier</div>
+      <h2>La Manche de jour, en cabotage</h2>
+      <p class="goal">Couper la traversée de la Manche en sauts de jour, pour dormir au port : où, et à quelle heure on arrive.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-13.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape <b>07</b>, Falmouth → côte est anglaise. <span class="ui">Insérer une escale dans l'étape</span>, un clic sur
+          Dartmouth ; la nommer.</li>
+        <li>Dans l'étape suivante, de même : Weymouth, le Solent, Brighton, Ramsgate. Les dates se partagent d'elles-mêmes.</li>
+        <li>Pour chaque saut : Navigation <span class="ui">de jour seulement</span>.</li>
+        <li>Un port à seuil, à écluse ou à barre : sous son escale, accès <span class="ui">selon la marée</span>.</li>
+        <li>Sur la frise, glisser le curseur la nuit : « escale à choisir près d'ici ». Cocher « rayon d'une journée » : la mer atteinte
+          en un jour, pour chercher un abri.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>De jour, le bateau fait route du lever au coucher du soleil ; la frise montre chaque nuit d'arrêt.</li>
+          <li>« Selon la marée » ajoute au pire 12 h d'attente, la marée haute suivante ; les heures se prennent dans l'annuaire.</li>
+          <li>Les escales de cet exemple sont « à vérifier » : le capitaine choisit les siennes.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Quand ? »</div>
+        <p><b>Acquis :</b> naviguer de jour là où c'est plus sûr, savoir où l'on dort et quand la marée décide.</p>
+        <p><b>Dans le plan :</b> ✓ la Manche en sauts de jour ; les ports à marée, signalés.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-14">
+      <div class="kicker">Leçon 14 · P — Planifier</div>
+      <h2>Le canal de Kiel</h2>
+      <p class="goal">Tracer une route que la mer ne connaît pas : le canal, de Brunsbüttel à Kiel.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-14.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Ouvrir l'étape Cuxhaven → Laboe : par la mer, elle fait le tour du Danemark.</li>
+        <li>Tracé : <span class="ui">en ligne droite (canal)</span>. L'étape joint ses deux escales tout droit.</li>
+        <li><span class="ui">Créer un parcours manuel</span>, puis des passages le long du canal : l'Elbe jusqu'à Brunsbüttel, le canal
+          jusqu'à Rendsburg, puis Kiel. <span class="ui">Terminer</span>.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>En ligne droite, les passages sont acceptés même à terre, et reliés tout droit : plus il y en a, plus le tracé suit le canal.</li>
+          <li>Une étape en ligne droite se fait au moteur, sans vent calculé.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Par où ? »</div>
+        <p><b>Acquis :</b> une route que le trait de côte ignore, tracée à la main.</p>
+        <p><b>Dans le plan :</b> ✓ le canal de Kiel, sa longueur et son temps au moteur. Les écluses et leurs horaires restent à voir.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-15">
+      <div class="kicker">Leçon 15 · P — Planifier</div>
+      <h2>L'autonomie au pire</h2>
+      <p class="goal">Savoir si le bateau tient entre deux pleins, la pire année : gasoil, eau, vivres.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-15.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Onglet <span class="ui">Voyage</span>, sous le tableau : « Autonomie au pire ».</li>
+        <li>Lire, pour chaque étape, ce qu'il faut depuis le dernier plein : gasoil, eau, vivres. En rouge : plus que le bateau n'emporte.</li>
+        <li>Dans une étape, la ligne « Au pire » : ses jours au pire et ce qu'elle demande.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Au pire : le chemin le plus long dans les zones, l'année la plus lente (la plus au moteur pour le gasoil), les jours d'attente
+            météo, 12 h par port à marée.</li>
+          <li>Une escale dont le gasoil, l'eau ou les vivres sont « oui » refait le plein ; le voyage part plein.</li>
+          <li>Tant que le vent d'une étape n'est pas calculé, son gasoil reste inconnu : « ? L ».</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Que fait-on si… ? »</div>
+        <p><b>Acquis :</b> le plus long tronçon sans plein, et s'il tient quand tout va mal.</p>
+        <p><b>Dans le plan :</b> ✓ les pleins à faire, et où.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-16">
+      <div class="kicker">Leçon 16 · P — Planifier</div>
+      <h2>Et si on part en retard ?</h2>
+      <p class="goal">Voir ce qu'un retard décale, et quelles relèves d'équipage il menace.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-16.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>Étape <b>02</b> : « Retard au départ » <b>2</b> jours. Regarder la frise : les hachures rouges, les arrivées en rouge.</li>
+        <li>Remettre <b>0</b>.</li>
+        <li>Dans <span class="ui">Voyage</span>, changer l'heure de départ : toutes les arrivées bougent, de jour ou de nuit.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Un retard simulé reste dans ce navigateur : il ne change pas le plan.</li>
+          <li>Une étape qui a pris du retard décale les suivantes jusqu'à ce qu'une marge l'absorbe.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">P</span>Planifier · « Que fait-on si… ? »</div>
+        <p><b>Acquis :</b> le plan B du calendrier : jusqu'où un retard se rattrape.</p>
+        <p><b>Dans le plan :</b> ✓ les étapes sans marge pour un retard, et les relèves à protéger.</p>
+      </aside>
+    </section>
+
+    <section class="lesson" id="lecon-17">
+      <div class="kicker">Leçon 17 · P — Planifier, vers E</div>
+      <h2>Remettre le plan au bord</h2>
+      <p class="goal">Sortir le plan de la carte : un fichier pour l'équipage et pour la personne restée à terre, les routes pour le
+        traceur, la météo de la veille sur Windy.</p>
+      <video controls preload="metadata" playsinline src="tutoriel/lecon-17.mp4"></video>
+      <div class="length" data-length></div>
+      <h3>À vous</h3>
+      <a class="open" href="index.html" target="_blank" rel="noopener">Ouvrir la carte</a>
+      <ol>
+        <li>En haut à droite, <span class="ui">Enregistrer</span>. Dans Chrome, la première fois, choisir où ; ensuite, il réécrit le même
+          fichier. Ailleurs, le fichier se télécharge. <span class="ui">Ouvrir…</span> le reprend, ailleurs ou plus tard. Celui du
+          tutoriel porte le nom du vrai voyage : le garder à part, hors du dossier Drive de NJORD.</li>
+        <li>Dans une étape, « Vers d'autres outils » : <span class="ui">GPX de l'étape</span>, les parcours en route et en trace, les deux
+          ports et les points de vigilance, pour Navionics ou un traceur ; <span class="ui">KML (Google Earth)</span>, les mêmes aux
+          couleurs de la carte.</li>
+        <li><span class="ui">Parcours auto sur Windy ↗</span> ouvre la route dans le planificateur de Windy, avec la météo prévue : pour la
+          veille du départ.</li>
+        <li>Sur un téléphone ou une tablette, <span class="ui">Envoyer vers une appli…</span> ouvre le partage du système à la place du
+          téléchargement.</li>
+      </ol>
+      <h3>À retenir</h3>
+      <div class="keep">
+        <ul>
+          <li>Le fichier <code>.voyage.json</code> tient tout le voyage, vent calculé compris, et aucun équipier : il peut être partagé.</li>
+          <li>Certaines applis n'importent que les routes, d'autres que les traces : le GPX contient les deux.</li>
+          <li>Le site de NJORD a son propre fichier : son lien l'ouvre, et <span class="ui">Fichier du site</span> y revient.</li>
+        </ul>
+      </div>
+      <aside class="apem">
+        <div class="head"><span class="letter">E</span>Exécuter · « On part ? »</div>
+        <p><b>Acquis :</b> un plan qui existe hors de la carte, le même pour le bord et pour la terre.</p>
+        <p><b>Dans le plan :</b> ✓ le plan enregistré et transmis ; les routes dans le traceur.</p>
+        <p>Ici, la carte passe la main : la décision de partir se prend la veille, avec la météo réelle.</p>
+      </aside>
+    </section>
+
+    <section class="box" id="en-mer">
+      <h2>E et M : en mer, avec les outils du bord</h2>
+      <p>La carte prépare ; elle ne navigue pas. Exécuter et surveiller se jouent en mer, avec la météo réelle, le traceur et l'annuaire
+        des marées. Voici ce qu'elle laisse à ces outils, et ce qu'on peut encore lui demander.</p>
+      <div class="times">
+        <div class="sea">
+          <b>E — Exécuter</b>
+          <div class="q">On part ?</div>
+          Hors de la carte : la prévision, la décision GO / NO GO, prévenir à terre.
+          <div class="ex">Encore la carte : la route sur Windy, la veille ; le coût d'une attente (retard simulé, leçon 16) ; l'heure de
+            départ qui fait arriver de jour.</div>
+        </div>
+        <div class="sea">
+          <b>M — Surveiller</b>
+          <div class="q">Est-on toujours dans le plan ?</div>
+          Hors de la carte : la position, l'écart à la route, le vent et le courant réels, au traceur.
+          <div class="ex">Encore la carte, sur le téléphone : où l'on devrait être (le curseur de la frise), les abris à une journée
+            (« rayon d'une journée »), les courants forts à venir.</div>
+        </div>
+      </div>
+      <p><b>Et après : le retour d'expérience.</b> Ce qui a marché ou non se note en points de vigilance, niveau « Info », avec sa date :
+        pour les étapes suivantes, et pour le prochain voyage.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      NJORD — Way to Norway 2027 · une carte pour préparer le voyage, pas pour naviguer. Fonds de carte © les contributeurs
+      d'OpenStreetMap et Esri ; balisage OpenSeaMap ; profondeurs EMODnet ; vent et courants : Open-Meteo.com (CC BY 4.0).
+    </div>
+  </footer>
+
+  <script>
+    // A video not recorded yet says so, instead of a broken player.
+    const soon = video => {
+      const note = Object.assign(document.createElement('div'), { className: 'soon', textContent: 'Vidéo à venir.' });
+      video.nextElementSibling?.remove();
+      video.replaceWith(note);
+    };
+    document.querySelectorAll('video').forEach(video => {
+      if (video.error) soon(video);
+      video.addEventListener('error', () => soon(video));
+      video.addEventListener('loadedmetadata', () => {
+        const seconds = Math.round(video.duration);
+        const minutes = Math.floor(seconds / 60);
+        const box = video.nextElementSibling;
+        if (box?.hasAttribute('data-length')) box.textContent = minutes ? `${minutes} min ${String(seconds % 60).padStart(2, '0')} s` : `${seconds} s`;
+      });
+    });
+  </script>
+</body>
+</html>

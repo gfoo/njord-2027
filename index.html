@@ -498,6 +498,12 @@
       return String(value ?? '').replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
     }
 
+    function escapeXml(value) {
+      return escapeHtml(value)
+        // XML 1.0 has no place for most control characters.
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    }
+
     // A bar with its explanation written inside it.
     function progressBar(fraction, text, error = false) {
       return `<div class="progress${error ? ' error' : ''}"><div class="fill" style="width: ${fraction * 100}%"></div>` +
@@ -891,7 +897,7 @@
 
     // The panel's parts are drawn again on their own as routes and wind arrive: on a phone, each time,
     // what would change the voyage file stays shown and read-only.
-    const FILE_FIELDS = '[data-boat], .leg-navigation, .stops input, .stops select, .stops textarea';
+    const FILE_FIELDS = '[data-boat], .leg-navigation, .leg-mode, .stops input, .stops select, .stops textarea';
     new MutationObserver(() => {
       if (phoneQuery.matches) side.querySelectorAll(FILE_FIELDS).forEach(field => { field.disabled = true; });
     }).observe(side, { childList: true, subtree: true });
@@ -1131,8 +1137,8 @@
         `<div class="small">Du ${escapeHtml(first)} au ${escapeHtml(last)}. ` +
         `${file.source.workbook ? 'Ports aux positions du tableur' : 'Escales posées sur la carte'}, parcours calculés entre eux. ` +
         `Parcours auto en bleu, parcours manuel en violet. Cliquer sur une étape pour son détail.</div>` +
-        (file.source.workbook ? `<div class="small method-link"><a href="preparer.html">Préparer le voyage</a> : ce qui rend chaque tronçon ` +
-          `incertain, ce que ce logiciel couvre et ce qu'il faut encore décider.</div>` : '') +
+        `<div class="small method-link"><a href="tutoriel.html">Apprendre la carte</a> : leçon après leçon, en vidéo, ` +
+          `on prépare le voyage avec la méthode APEM.</div>` +
         `<div class="chain-actions plain-actions">${appendHtml()}</div>` +
         paceHtml() +
         `<div class="wind-all">${windAllHtml()}</div>` +
@@ -1180,6 +1186,10 @@
         `<div class="small navigation">Navigation : <select class="leg-navigation">` +
         `<option value="continue">jour et nuit</option>` +
         `<option value="jour"${dayLegs.has(legKey(route)) ? ' selected' : ''}>de jour seulement</option></select>${why('navigation')}</div>` +
+        `<div class="small">Tracé : <select class="leg-mode">` +
+        `<option value="${ROUTE_MODES.sea}">par la mer</option>` +
+        `<option value="${ROUTE_MODES.straight}"${route.leg.mode === ROUTE_MODES.straight ? ' selected' : ''}>en ligne droite (canal)</option>` +
+        `</select>${why('mode')}</div>` +
         (route.auto.error ? `<div class="small warning">Parcours auto impossible : ${escapeHtml(route.auto.error)}.</div>`
           : route.auto.pending ? `<div class="small">Parcours auto en calcul par la mer…</div>` : '') +
         `<div class="small leg-worst">${legWorstHtml(route)}</div>` +
@@ -1202,6 +1212,15 @@
         else dayLegs.delete(legKey(route));
         markModified();
         updateFigures();
+      });
+      // The manual route follows the leg. Read again, both routes no longer match the way they were
+      // computed: the reading drops their paths and wind, and the page computes them again.
+      side.querySelector('.leg-mode').addEventListener('change', event => {
+        const data = voyageData(currentState());
+        const saved = data.legs.find(leg => leg.number === legKey(route));
+        saved.mode = event.target.value;
+        if (saved.manual) saved.manual.mode = event.target.value;
+        reloadVoyage(data);
       });
       refreshCurrents(route, { retry: true });
       showDelayFigures();
@@ -1408,6 +1427,10 @@
         `seulement : il fait route du lever au coucher du soleil (SunCalc, là où il est chaque matin), et passe la nuit dans ` +
         `un port ou au mouillage que la carte ne choisit pas. Valeurs d'essai : les traversées jour et nuit, le cabotage ` +
         `de jour (étapes 09 à 12 et 14), à confirmer par le propriétaire. Réglage enregistré dans le fichier de voyage.`,
+      mode: () => `Par la mer : le parcours auto est le plus court chemin par la mer, à 2 milles des côtes, et un passage ` +
+        `posé à terre est refusé. En ligne droite : pour un canal, que le trait de côte ignore ; le parcours auto joint ` +
+        `les deux escales tout droit, et le parcours manuel relie ses passages tout droit, posés le long du canal, même à ` +
+        `terre. Une étape en ligne droite se fait au moteur, sans vent calculé.`,
       reach: () => `La mer que le voilier atteint en une journée depuis là où il est, par le plus court chemin en mer ` +
         `(les côtes de la carte, à un mille près), à ${trialSpeed} nd : 24 h pour une étape naviguée jour et nuit, du lever ` +
         `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été. Pour chercher un abri ou ` +
@@ -1578,7 +1601,8 @@
         if (side.querySelector('.voyage-figures') && manualWinds.get(key)?.stats) updateFigures();
         return;
       }
-      if (shownRoute !== route || manualKey(route) !== key) return;
+      if (manualKey(shownRoute) !== key) return;
+      route = shownRoute;
       const entry = manualWinds.get(key);
       const column = side.querySelector('.manual-column');
       // Only the progress of the requests is redrawn in place; the result changes the common scale.
@@ -3164,7 +3188,10 @@
         const titled = file.legs.filter(leg => (leg.from === stop || leg.to === stop) && leg['Zone / itinéraire'] === ownTitle(leg));
         if (name) stop.names = [name, ...stop.names.slice(1)];
         titled.forEach(leg => { leg['Zone / itinéraire'] = ownTitle(leg); });
-        if (titled.includes(shownRoute?.leg)) side.querySelector('h2').textContent = `Étape ${legKey(shownRoute)} · ${shownRoute.leg['Zone / itinéraire']}`;
+        if (titled.includes(shownRoute?.leg)) {
+          side.querySelector('h2').textContent = `Étape ${legKey(shownRoute)} · ${shownRoute.leg['Zone / itinéraire']}`;
+          side.querySelector('.leg-title').value = shownRoute.leg['Zone / itinéraire'];
+        }
         markModified();
         drawStops();
         showStopsPanel();
@@ -3379,28 +3406,42 @@
     const autoWinds = new Map();
     const autoKey = route => routeFingerprint(route.leg, route.auto.mode, []);
 
+    // A reload (a stop added, dates typed) makes new route objects while a wind is computed: its
+    // result goes to the route that has its key when it lands, not to the one that asked for it.
+    const routeWithKey = key => [...legRoutes.values()].find(one => autoKey(one) === key);
+
     function autoWind(route) {
       const { auto } = route;
       if (auto.stats || auto.pending || auto.mode !== ROUTE_MODES.sea) return null;
       const key = autoKey(route);
-      if (!autoWinds.has(key) || autoWinds.get(key).error) {
+      const known = autoWinds.get(key);
+      if (known?.stats) {
+        Object.assign(auto, { stats: known.stats, windFor: key });
+        markModified();
+        return null;
+      }
+      if (!known || known.error) {
         const entry = { done: 0, total: 0, pause: 0, stats: null, error: null };
         autoWinds.set(key, entry);
         entry.promise = routeWindStats(auto.path, route.leg, windStats, {
           onProgress: (done, total, pause) => {
             Object.assign(entry, { done, total, pause: pause ?? 0 });
-            refreshAutoWind(route);
+            refreshAutoWind(routeWithKey(key) ?? route);
           },
+          // Dates typed or an end moved: no leg has this key any more, and its requests would only
+          // spend Open-Meteo's quota and delay the wind still wanted. The hours already answered are kept.
+          cancelled: () => !routeWithKey(key),
         })
           .then(stats => {
             entry.stats = stats;
-            if (autoKey(route) === key) {
-              Object.assign(auto, { stats, windFor: key });
+            const current = routeWithKey(key);
+            if (current && !current.auto.stats) {
+              Object.assign(current.auto, { stats, windFor: key });
               markModified();
             }
           }, error => { entry.error = error; })
           .finally(() => {
-            refreshAutoWind(route);
+            refreshAutoWind(routeWithKey(key) ?? route);
             scheduleTimeline();
           });
       }
@@ -3563,8 +3604,8 @@
     }
 
     // The voyage read again from what it holds now: a leg's dates changed, its wind is for other days.
-    function reloadVoyage() {
-      useFile(readVoyage(voyageData(currentState()), file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
+    function reloadVoyage(data = voyageData(currentState())) {
+      useFile(readVoyage(data, file.name), { origin: fileOrigin, changed: true, handle: fileHandle });
     }
 
     const chainOf = () => ({ legs: file.legs.map(leg => ({ from: leg.from.id, to: leg.to.id })) });
@@ -3680,6 +3721,8 @@
         `<div class="plain-actions"><button type="button" class="welcome-open">Ouvrir un voyage…</button>` +
         `<button type="button" class="welcome-new">Nouveau voyage</button></div>` +
         `<p class="small">« Ouvrir » prend aussi le classeur NJORD et les fichiers de parcours d'avant décembre 2026 (.xlsx).</p>` +
+        `<div class="small method-link"><a href="tutoriel.html">Apprendre la carte</a> : leçon après leçon, en vidéo, ` +
+        `on prépare tout un voyage avec la méthode APEM.</div>` +
         (location.protocol === 'file:' ? `<p class="small warning">Ouverte comme fichier, la page ne charge pas le masque des côtes : ` +
           `la servir avec <code>python3 -m http.server</code> à la racine du projet.</p>` : '');
       side.querySelector('.welcome-open').addEventListener('click', () => fileInput.click());

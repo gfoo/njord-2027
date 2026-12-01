@@ -384,7 +384,248 @@
       "manual": null
     }
   ],
-  "points": [],
+  "points": [
+    {
+      "leg": "01",
+      "at": [39.55,9.72],
+      "type": "Zone réglementée",
+      "level": "Danger",
+      "title": "Polygone de Salto di Quirra : zones fermées en mer",
+      "note": "Le polygone interarmées de Salto di Quirra tire vers la mer. La Capitaneria d'Arbatax ferme des zones par ordonnance : transit, arrêt, pêche et plongée interdits. Des engins non explosés au fond ont aussi fait fermer des cercles de 300 m. Lire les ordonnances et les avis aux navigateurs avant le départ.",
+      "source": "https://www.unionesarda.it/en/sardinia/dozens-of-quot-potentially-dangerous-objectsquot-in-the-quirra-sea-a-flurry-of-bans-from-the-coast-guard-xnqgoshj",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [39.087,9.531],
+      "type": "Zone réglementée",
+      "level": "Attention",
+      "title": "Aire marine protégée de Capo Carbonara",
+      "note": "Autour du cap et de l'île dei Cavoli (Villasimius). Zone A : navigation interdite sauf autorisation. Mouillage de plaisance seulement en zone C, aux endroits prévus. Règlement de 2015 revu en 2017, complété chaque année par un disciplinare (celui de 2025 publié en janvier).",
+      "source": "https://www.ampcapocarbonara.it/uploads/materiale/mappa-amp.pdf",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [39.05,9.15],
+      "type": "Zone réglementée",
+      "level": "Attention",
+      "title": "Golfe de Cagliari : exercices militaires",
+      "note": "Lors des grands exercices, la Guardia Costiera interdit la navigation dans des zones du golfe, parfois de Teulada à Costa Rei. Vérifier les ordonnances en vigueur à la date du passage.",
+      "source": "https://www.unionesarda.it/en/sardinia/military-exercises-prohibited-sea-area-off-limits-in-the-heart-of-the-gulf-of-cagliari-m2tpgsx8",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [38.82,8.645],
+      "type": "Zone réglementée",
+      "level": "Danger",
+      "title": "Capo Teulada : zone de tir « Charlie 311 »",
+      "note": "Devant le polygone de Capo Teulada, une ordonnance de la Capitaneria délimite la zone « Charlie 311 ». Pendant les exercices : transit, arrêt, navigation et mouillage interdits à toute unité, plaisance comprise (sanctions du code de la navigation de plaisance). Passer au large ou attendre la fin de l'exercice.",
+      "source": "https://www.comune.giba.su.it/wp-content/uploads/2025/09/Ordinanza_Circondariale.pdf",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [38.94,8.44],
+      "type": "Haut-fond",
+      "level": "Danger",
+      "title": "Secca della Vacca et îlots du sud de Sant'Antioco",
+      "note": "Haut-fond à peine visible qui déborde la côte entre la tour de Canai et Capo Sperone. L'îlot de la Vacca se prolonge par des hauts-fonds au nord et au sud-ouest. Un rocher à 0,2 NM au nord-ouest de l'île du Toro. Passer au large des îlots.",
+      "source": "https://www.sea-seek.com/en/Isolotti-La-Vacca-ed-il-Vitello-S-Antioco-Sardegna-",
+      "recheck": false
+    },
+    {
+      "leg": "01",
+      "at": [39.205,8.36],
+      "type": "Haut-fond",
+      "level": "Attention",
+      "title": "Canal de San Pietro : bancs et Secca Grande",
+      "note": "Chenal étroit entre San Pietro et Sant'Antioco, encombré de bancs : une barre de hauts-fonds le traverse devant Carloforte, le milieu est le plus sûr. Entrée nord : la Secca Grande (3 m), au nord-est de l'île Piana, signalée par une bouée lumineuse rouge et noire. Un bateau de 13 m s'est échoué devant Calasetta. Position approximative ; détails de 2012 environ, à confirmer sur la carte à jour.",
+      "source": "https://sea-seek.com/en/Canale-di-S-Pietro-Sardinia-",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [39.195,8.345],
+      "type": "Autre",
+      "level": "Info",
+      "title": "Madrague de l'île Piana : filets fixes en mai et juin",
+      "note": "La tonnara de Carloforte est calée chaque année en mai et juin : un labyrinthe de filets fixes en mer, près de l'île Piana. Normalement pas encore en place début avril, au passage de l'étape. Position approximative.",
+      "source": "https://www.sardegnaturismo.it/it/node/14330",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [39.143,8.311],
+      "type": "Port",
+      "level": "Info",
+      "title": "Carloforte, île de San Pietro : escale touristique",
+      "note": "Seule ville de l'île de San Pietro, au sud-ouest de la Sardaigne. Marine Sifredi, 450 places sur 3 pontons ; Marina di Carloforte. Mouillage de jour entre l'île Piana et l'île dei Ratti, possible la nuit par calme. Canal VHF : 9, 15 ou 16 selon les sources, à confirmer avec le port.",
+      "source": "https://www.noonsite.com/place/italy/sardinia/carloforte-isola-di-san-pietro/",
+      "recheck": true
+    },
+    {
+      "leg": "01",
+      "at": [39.1,8.1],
+      "type": "Météo locale",
+      "level": "Attention",
+      "title": "Maestrale et libeccio sur le sud-ouest",
+      "note": "Le maestrale, de nord-ouest, vent le plus typique de l'île, souffle plus fort sur les côtes ouest et nord. Le libeccio, de sud-ouest, lève une mer agitée sur la côte sud-ouest. Vers Minorque, la traversée est en mer ouverte : chercher un abri à Carloforte avant de partir.",
+      "source": "https://www.filovent.com/it/magazine/venti-navigazione-sardegna",
+      "recheck": false
+    },
+    {
+      "leg": "03",
+      "at": [35.95,-5.6],
+      "type": "Courant",
+      "level": "Attention",
+      "title": "Détroit de Gibraltar : courant contraire vers l'ouest",
+      "note": "Vers l'ouest, le courant de surface porte à l'est, de 1 à 2 nœuds, et les fenêtres de courant favorable sont plus courtes que dans l'autre sens. Le Poniente, vent d'ouest, y souffle de face. Trafic intense.",
+      "source": "https://blog.noforeignland.com/transiting-the-straits-of-gibraltar/",
+      "recheck": true
+    },
+    {
+      "leg": "03",
+      "at": [36.14,-5.35],
+      "type": "Abri",
+      "level": "Info",
+      "title": "Gibraltar, La Línea, Ceuta : attendre sa fenêtre",
+      "note": "Avant de passer le détroit vers l'ouest, on attend une fenêtre de courant et de vent à Gibraltar, à La Línea ou à Ceuta. Position indicative.",
+      "source": "https://www.yacht.de/reisen-chartern/weltweit/revier-gibraltar-etappenziel-mit-geschichte-zwischen-mittelmeer-und-atlantik/",
+      "recheck": true
+    },
+    {
+      "leg": "03",
+      "at": [36.0,-5.8],
+      "type": "Autre",
+      "level": "Danger",
+      "title": "Orques : le détroit, point chaud",
+      "note": "Depuis 2020, des orques s'en prennent aux safrans des voiliers, de Gibraltar à la Galice ; le détroit est l'un des points chauds. Position indicative.",
+      "source": "https://www.theca.org.uk/node/64925",
+      "recheck": true
+    },
+    {
+      "leg": "05",
+      "at": [36.95,-9.3],
+      "type": "Trafic",
+      "level": "Attention",
+      "title": "Rail du cap São Vicente",
+      "note": "Dispositif de séparation du trafic du cap São Vicente (décret-loi 198/2006, limites en vigueur depuis 2005). Un voilier ne gêne pas un navire à moteur qui suit une voie (règle 10) : prendre la zone côtière, entre la côte et le dispositif, ou couper les voies à angle droit. Position approximative : limites sur la carte portugaise à jour.",
+      "source": "https://diariodarepublica.pt/dr/detalhe/decreto-lei/198-2006-545817",
+      "recheck": true
+    },
+    {
+      "leg": "05",
+      "at": [38.75,-9.9],
+      "type": "Trafic",
+      "level": "Attention",
+      "title": "Rail du cap da Roca",
+      "note": "Second dispositif de séparation du trafic de la côte portugaise, au large de Lisbonne. En partant au large, on le coupe : cap perpendiculaire aux voies, sans gêner les navires qui les suivent. Position approximative : limites sur la carte portugaise à jour.",
+      "source": "https://www.pbo.co.uk/seamanship/how-to-cross-a-traffic-separation-scheme-95546",
+      "recheck": true
+    },
+    {
+      "leg": "05",
+      "at": [39.405,-9.49],
+      "type": "Zone réglementée",
+      "level": "Info",
+      "title": "Réserve naturelle des Berlengas",
+      "note": "Réserve terrestre et marine au large de Peniche, avec une zone à éviter pour les navires. Tous les hauts-fonds autour des îlots ne sont pas cartographiés : ne pas les serrer. Seul mouillage sûr : au sud-est de Berlenga Grande.",
+      "source": "https://www.CruisersWiki.org/wiki/Peniche",
+      "recheck": false
+    },
+    {
+      "leg": "05",
+      "at": [39,-9.45],
+      "type": "Autre",
+      "level": "Attention",
+      "title": "Casiers et filets jusqu'à 6 NM de la côte",
+      "note": "Des plaisanciers décrivent la côte portugaise, jusqu'à environ 6 milles, comme un champ de casiers, nasses et filets, jusqu'à 110 m de fond. Bouées souvent sans feu : le plus grand danger de nuit. Une raison de passer au large. Témoignages de forum.",
+      "source": "https://freedomyachts.org/viewtopic.php?p=52857",
+      "recheck": true
+    },
+    {
+      "leg": "05",
+      "at": [40,-9.2],
+      "type": "Météo locale",
+      "level": "Attention",
+      "title": "Alizé portugais (nortada) : de nord, de face",
+      "note": "D'avril à septembre, vent de nord qui forcit dans la journée, avec un courant portant au sud jusqu'à 1 nœud. Vers le nord, on part à l'aube ou on s'écarte au large.",
+      "source": "https://www.noonsite.com/place/portugal/view/weather",
+      "recheck": false
+    },
+    {
+      "leg": "05",
+      "at": [42.9,-9.5],
+      "type": "Autre",
+      "level": "Danger",
+      "title": "Orques : interactions avec les safrans",
+      "note": "Depuis 2020, des orques s'en prennent aux safrans des voiliers de moins de 15 m, de Gibraltar à la Galice. Deux voiliers coulés au large du Portugal à l'automne 2025, et un record d'interactions au large de la Galice en octobre 2025. Pas de route en eaux peu profondes autour de la Galice. Avant le passage : orcas.pt et les cartes du GTOA. Dispositifs acoustiques interdits en Espagne et au Portugal.",
+      "source": "https://www.theca.org.uk/node/64925",
+      "recheck": true
+    },
+    {
+      "leg": "05",
+      "at": [43.1,-9.95],
+      "type": "Trafic",
+      "level": "Attention",
+      "title": "Rail du cap Finisterre",
+      "note": "Dispositif « Off Finisterre » de l'OMI, en vigueur depuis le 1er juin 2004, à l'ouest du cap, avec une zone côtière du côté terre. En revenant du large vers La Corogne, couper les voies à angle droit ou rester dans la zone côtière. Position approximative.",
+      "source": "https://www.Wikipedia.org/wiki/List_of_traffic_separation_schemes",
+      "recheck": true
+    },
+    {
+      "leg": "06",
+      "at": [46.0,-7.0],
+      "type": "Météo locale",
+      "level": "Attention",
+      "title": "Golfe de Gascogne : une fenêtre de 4 à 5 jours",
+      "note": "La traversée demande une fenêtre de 4 à 5 jours, plus rare en mai qu'en juin-juillet : on l'attend à La Corogne. Les fichiers météo grossiers sous-estiment souvent l'état de la mer. Position indicative.",
+      "source": "https://www.yachtingworld.com/expert-sailing-techniques/masterclass-crossing-the-bay-of-biscay-135901",
+      "recheck": false
+    },
+    {
+      "leg": "08",
+      "at": [52.0,3.7],
+      "type": "Trafic",
+      "level": "Attention",
+      "title": "Approche de Rotterdam : à éviter",
+      "note": "Sur la route de la côte anglaise à IJmuiden : des rails de trafic à couper, et l'approche de Rotterdam à éviter. Position indicative : limites sur la carte marine à jour.",
+      "source": "https://www.yachtingmonthly.com/cruising/cruising-guides/sailing-holland-a-cruising-itinerary-just-for-you-88404",
+      "recheck": true
+    },
+    {
+      "leg": "08",
+      "at": [52.5,4.1],
+      "type": "Zone réglementée",
+      "level": "Attention",
+      "title": "Parcs éoliens au large d'IJmuiden : pas de traversée de nuit",
+      "note": "Au large d'IJmuiden, la traversée des parcs éoliens est interdite de nuit. Position indicative : limites et règles sur la carte marine et les avis à jour.",
+      "source": "https://www.yachtingmonthly.com/cruising/cruising-guides/sailing-holland-a-cruising-itinerary-just-for-you-88404",
+      "recheck": true
+    },
+    {
+      "leg": "09",
+      "at": [52.38,4.9],
+      "type": "Écluse ou pont",
+      "level": "Info",
+      "title": "Canaux néerlandais : route sans démâtage interrompue en 2026",
+      "note": "Par l'intérieur, la route des canaux sans démâtage n'était pas entièrement praticable en 2026. Si on l'envisage, vérifier son état avant le départ. Position indicative.",
+      "source": "https://www.yacht.de/en/reisen-chartern/niederlande-und-belgien/niederlande-stehende-mast-route-2026-nicht-durchgaengig-befahrbar/",
+      "recheck": true
+    },
+    {
+      "leg": "13",
+      "at": [57.9,9.8],
+      "type": "Météo locale",
+      "level": "Attention",
+      "title": "Skagerrak : traverser par vent modéré",
+      "note": "La traversée du Skagerrak se prend par vent modéré. Au passage des dépressions, les vents d'ouest sont variables ; par vent de sud, du brouillard. Position indicative.",
+      "source": "https://www.yachtingworld.com/?p=132308",
+      "recheck": false
+    }
+  ],
   "wind": {
     "source": "Open-Meteo, archives horaires",
     "years": [2016,2025],
