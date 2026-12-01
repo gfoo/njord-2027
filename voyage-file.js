@@ -47,6 +47,9 @@ const WATCH_LEVELS = ['Danger', 'Attention', 'Info'];
 const WATCH_DEFAULTS = { type: 'Autre', level: 'Attention' };
 const CANDIDATE_KINDS = ['port', 'marina', 'mouillage'];
 const SERVICES = { fuel: 'gasoil', water: 'eau', food: 'vivres' };
+// How a stop is entered and left; unknown is null. « selon la marée »: a sill, a lock, a bar, an estuary,
+// a harbour that dries.
+const ACCESS = ['à toute heure', 'selon la marée'];
 
 const formatPoints = points => points.map(([lat, lon]) => `${lat.toFixed(4)}, ${lon.toFixed(4)}`).join('; ');
 
@@ -68,11 +71,13 @@ const stopName = stop => stopReference(stop)?.name ?? stop.names[0] ?? stop.id;
 const stopZone = stop => (!stop.fixed && stop.zone?.length >= 3 ? stop.zone : null);
 // What a stop offers, from its chosen candidate when it is a zone: true, false or null for unknown.
 const stopServices = stop => (stop.fixed ? stop.services : stopReference(stop)?.services) ?? { fuel: null, water: null, food: null };
+const stopAccess = stop => (stop.fixed ? stop.access : stopReference(stop)?.access) ?? null;
 
 const isPosition = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) &&
   Math.abs(value[0]) <= 90 && Math.abs(value[1]) <= 180;
 const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 const serviceValue = value => (value === true || value === false ? value : null);
+const accessValue = value => (ACCESS.includes(value) ? value : null);
 
 function normalServices(services) {
   return Object.fromEntries(Object.keys(SERVICES).map(key => [key, serviceValue(services?.[key])]));
@@ -96,6 +101,7 @@ function normalStop(raw, errors) {
     kind: CANDIDATE_KINDS.includes(candidate.kind) ? candidate.kind : 'port',
     at: candidate.at,
     services: normalServices(candidate.services),
+    access: accessValue(candidate.access),
     source: String(candidate.source ?? '').trim(),
     note: String(candidate.note ?? '').trim(),
   }));
@@ -109,6 +115,7 @@ function normalStop(raw, errors) {
     reference: candidates.some(candidate => candidate.id === raw.reference) ? raw.reference : null,
     chooseBy: isDay(raw.chooseBy) ? raw.chooseBy : null,
     services: normalServices(raw.services),
+    access: accessValue(raw.access),
     servicesSource: String(raw.servicesSource ?? '').trim(),
   };
 }
@@ -241,7 +248,7 @@ function voyageData({ title, source, stops, legs, manual, dayLegs, points, boat,
       names: stop.names,
       at: stop.at,
       fixed: stop.fixed,
-      ...(stop.fixed ? { services: stop.services, servicesSource: stop.servicesSource } : {}),
+      ...(stop.fixed ? { services: stop.services, access: stop.access, servicesSource: stop.servicesSource } : {}),
       ...(!stop.fixed ? { zone: stop.zone, candidates: stop.candidates, reference: stop.reference, chooseBy: stop.chooseBy } : {}),
     })),
     legs: legs.map(leg => ({

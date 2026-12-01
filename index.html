@@ -1071,7 +1071,7 @@
         const margin = one => {
           if (one.rough) return '—';
           return signedHours(marginHours(leg, one)) +
-            (one.ranged ? `<div class="range-text">au pire ${signedHours(plannedHours(leg) - span(one.ranged.long))}</div>` : '');
+            (one.ranged ? `<div class="range-text">au pire ${signedHours(plannedHours(leg) - span(one.ranged.long) - tideWaitHours(leg))}</div>` : '');
         };
         return `<tr data-leg="${escapeHtml(leg['Étape'])}" tabindex="0">` +
           `<td class="leg">${escapeHtml(leg['Étape'])}</td>` +
@@ -1355,7 +1355,8 @@
       autonomy: () => `Le pire des cas d'une étape : son parcours le plus long à travers ses zones d'escale ; en mer, ` +
         `l'année la plus lente de ${windStats.years[0]} à ${windStats.years[1]}, et pour le gasoil celle qui demande le plus ` +
         `de moteur ; à terre, ses jours prévus, ou plus si le pire les dépasse, plus ${boat.waitDays ?? 0} j d'attente de la ` +
-        `météo. C'est le pire de ces années, pas le pire possible. Les besoins s'additionnent depuis le dernier plein : une ` +
+        `météo, et ${TIDE_WAIT_HOURS} h pour chaque escale de l'étape où l'on n'entre ou ne sort que selon la marée (la ` +
+        `fenêtre manquée de peu, la pleine mer suivante ; un accès « ? » n'ajoute rien). C'est le pire de ces années, pas le pire possible. Les besoins s'additionnent depuis le dernier plein : une ` +
         `escale où l'on trouve du gasoil, de l'eau ou des vivres (« oui ») remet le compteur à zéro ; « ? » compte comme non. ` +
         `Le voyage part plein. En rouge : plus que le bateau n'emporte. Valeurs d'essai : eau 300 L (fiche du chantier), ` +
         `4 à bord (les trois places d'équipiers du tableur et le capitaine), 4 L par personne et par jour (un minimum usuel ` +
@@ -1367,7 +1368,10 @@
         `étapes d'une escale bougent ensemble : un port plus loin allonge l'une et raccourcit l'autre.`,
       stops: () => `Escale fixe : un point où l'étape doit aller. Zone : un polygone à dessiner sur la carte, ses candidats, ` +
         `la date où l'on choisit. La carte ne place aucun port : les candidats viennent du propriétaire, d'une source ` +
-        `citée ou d'OpenStreetMap, qu'il faut relire.`,
+        `citée ou d'OpenStreetMap, qu'il faut relire. Accès : à toute heure, ou selon la marée quand un seuil, une écluse, ` +
+        `une barre, un estuaire ou un port qui assèche n'ouvre qu'autour de la pleine mer ; au pire, ${TIDE_WAIT_HOURS} h ` +
+        `d'attente au départ comme à l'arrivée, comptées dans la marge au pire et l'autonomie. L'heure de la marée se cale ` +
+        `les jours d'avant, avec l'annuaire.`,
       osm: () => `Ports, marinas et mouillages de la zone d'après OpenStreetMap, et ce qui se trouve à ${SERVICES_AROUND_M} m ` +
         `au plus : une pompe à gasoil pour bateaux, de l'eau, une supérette. Une carte écrite par ses contributeurs, inégale ` +
         `d'un endroit à l'autre : ce qu'elle ne montre pas peut exister, d'où « ? » et jamais « non ». À vérifier dans un ` +
@@ -1505,7 +1509,7 @@
             `<tr><td>Durée en mer</td>${cells(one => (one.ranged ? `${formatHours(span(one.ranged.short))} à ${formatHours(span(one.ranged.long))}` : '—'))}</tr>` +
             `<tr><td>Marge au pire</td>${cells(one => {
               if (!one.ranged) return '—';
-              const left = plannedHours(leg) - span(one.ranged.long);
+              const left = plannedHours(leg) - span(one.ranged.long) - tideWaitHours(leg);
               return left >= 0 ? `+${formatHours(left)}` : `<span class="warning">−${formatHours(left)}</span>`;
             })}</tr>` : '') +
         `<tr class="group"><th colspan="${routes.length + 1}">Part du temps${why('shares')}</th></tr>` +
@@ -2751,7 +2755,8 @@
             zIndexOffset: open ? 1000 : 400,
           })
             .bindTooltip(`<b>${escapeHtml(candidate.name)}</b> · ${escapeHtml(candidate.kind)}` +
-              `${stop.reference === candidate.id ? ' · référence' : ''}<br>${servicesText(candidate.services)}`, { direction: 'top', offset: [0, -9] })
+              `${stop.reference === candidate.id ? ' · référence' : ''}<br>${servicesText(candidate.services)} · ${accessText(candidate.access)}`,
+            { direction: 'top', offset: [0, -9] })
             .on('click', () => {
               const route = stopRoute(stop);
               if (route && shownRoute !== route) goTo(route);
@@ -2978,6 +2983,10 @@
       [['', '?'], ['oui', 'oui'], ['non', 'non']].map(([option, label]) =>
         `<option value="${option}"${serviceMark(value) === (option || '?') ? ' selected' : ''}>${label}</option>`).join('') + `</select></label>`;
     const serviceValueOf = text => (text === 'oui' ? true : text === 'non' ? false : null);
+    const accessSelect = (value, data) => `<label>accès <select ${data}>` +
+      [['', '?'], ...ACCESS.map(access => [access, access])].map(([option, label]) =>
+        `<option value="${option}"${(value ?? '') === option ? ' selected' : ''}>${label}</option>`).join('') + `</select></label>`;
+    const accessText = access => `accès ${access ?? '?'}`;
 
     function candidateFormHtml(stop, candidate) {
       const data = `data-stop="${escapeHtml(stop.id)}" data-candidate="${escapeHtml(candidate.id)}"`;
@@ -2985,7 +2994,8 @@
         `<div class="kinds"><label>Nom<input type="text" class="c-name" ${data} value="${escapeHtml(candidate.name)}"></label>` +
         `<label>Genre<select class="c-kind" ${data}>${CANDIDATE_KINDS.map(kind =>
           `<option${kind === candidate.kind ? ' selected' : ''}>${kind}</option>`).join('')}</select></label></div>` +
-        `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, candidate.services[key], `class="c-service" ${data}`)).join('')}</div>` +
+        `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, candidate.services[key], `class="c-service" ${data}`)).join('')}` +
+        `${accessSelect(candidate.access, `class="c-access" ${data}`)}</div>` +
         `<label>Source<input type="text" class="c-source" ${data} value="${escapeHtml(candidate.source)}" placeholder="un lien, un guide, le capitaine"></label>` +
         `<label>Note<textarea class="c-note" ${data} rows="2">${escapeHtml(candidate.note)}</textarea></label>` +
         `<div class="small">Glisser le candidat sur la carte pour le déplacer.</div>` +
@@ -3021,7 +3031,8 @@
         `<option value="zone"${stop.fixed ? '' : ' selected'}>zone</option></select>${why('stops')}</h4>`;
       if (stop.fixed) {
         return `<div class="stop-box" ${data}>${head}` +
-          `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, stop.services[key], `class="s-service" ${data}`)).join('')}</div>` +
+          `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, stop.services[key], `class="s-service" ${data}`)).join('')}` +
+          `${accessSelect(stop.access, `class="s-access" ${data}`)}</div>` +
           `<label class="small">Source <input type="text" class="s-source" ${data} value="${escapeHtml(stop.servicesSource)}" ` +
           `placeholder="d'où vient ce qu'on y trouve"></label>` +
           `<div class="actions"><button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button></div>` +
@@ -3032,7 +3043,8 @@
         `<label class="check"><input type="radio" class="s-reference" name="ref-${escapeHtml(stop.id)}" ${data} value="${escapeHtml(candidate.id)}"` +
         `${reference === candidate ? ' checked' : ''}> <span class="c-title">${candidateTitle(candidate)}</span></label>` +
         (candidateOpen === candidate ? candidateFormHtml(stop, candidate)
-          : `<div class="small">${servicesText(candidate.services)}${candidate.source ? ` · ${sourceLink(candidate.source)}` : ''}</div>` +
+          : `<div class="small">${servicesText(candidate.services)} · ${accessText(candidate.access)}` +
+            `${candidate.source ? ` · ${sourceLink(candidate.source)}` : ''}</div>` +
             `<div class="small">${candidateLegsHtml(stop, candidate)}</div>` +
             (airportsKnown?.length ? `<div class="small">${nearestAirports(airportsKnown, candidate.at, 1).map(airport =>
               `aéroport le plus proche : ${escapeHtml(airport.iata)} ${escapeHtml(airport.city || airport.name)}, ${Math.round(airport.km)} km`).join('')}</div>` : '') +
@@ -3100,6 +3112,11 @@
         markModified();
         updateFigures();
       });
+      each('.s-access', 'change', element => {
+        stopOf(element).access = element.value || null;
+        markModified();
+        updateFigures();
+      });
       each('.s-source', 'input', element => {
         stopOf(element).servicesSource = element.value.trim();
         markModified();
@@ -3137,18 +3154,19 @@
           stopChanged();
         }
       });
-      const field = (selector, name, value = target => target.value.trim()) => each(selector, selector === '.c-kind' || selector === '.c-service' ? 'change' : 'input', element => {
+      const field = (selector, name, value = target => target.value.trim()) => each(selector, ['.c-kind', '.c-service', '.c-access'].includes(selector) ? 'change' : 'input', element => {
         const candidate = candidateOf(element);
         if (name === 'services') candidate.services[element.dataset.service] = serviceValueOf(element.value);
         else candidate[name] = value(element);
         if (name === 'name' || name === 'kind') element.closest('li').querySelector('.c-title').innerHTML = candidateTitle(candidate);
         markModified();
         drawStops();
-        if (name === 'services') updateFigures();
+        if (name === 'services' || name === 'access') updateFigures();
       });
       field('.c-name', 'name');
       field('.c-kind', 'kind');
       field('.c-service', 'services');
+      field('.c-access', 'access', target => target.value || null);
       field('.c-source', 'source');
       field('.c-note', 'note');
       each('.osm-search', 'click', element => findInOsm(stopOf(element)));
@@ -3156,7 +3174,7 @@
         const stop = stopOf(element);
         const place = osmFound.get(stop.id).places[Number(element.dataset.index)];
         stop.candidates.push({ id: newCandidateId(stop), name: place.name || `${place.kind} sans nom`, kind: place.kind, at: place.at,
-          services: { ...place.services }, source: place.source, note: `OpenStreetMap, lu le ${new Date().toISOString().slice(0, 10)}` });
+          services: { ...place.services }, access: null, source: place.source, note: `OpenStreetMap, lu le ${new Date().toISOString().slice(0, 10)}` });
         stopChanged();
       });
       each('.osm-take', 'click', element => {
@@ -3208,7 +3226,7 @@
       const stop = candidatePlacing;
       const at = rounded(latlng.wrap());
       const candidate = { id: newCandidateId(stop), name: 'Nouveau candidat', kind: 'port', at: [at.lat, at.lng],
-        services: { fuel: null, water: null, food: null }, source: '', note: '' };
+        services: { fuel: null, water: null, food: null }, access: null, source: '', note: '' };
       stop.candidates.push(candidate);
       closeCandidate();
       candidateOpen = candidate;
@@ -3373,9 +3391,14 @@
     // The engine's settings for boat.js.
     const passageSettings = () => ({ sailKn: trialSpeed, pointingDeg, boat, computedKn: windStats.thresholds.lightKn });
 
+    // At worst, a stop entered or left only by the tide: its window just missed, the next high water
+    // about 12 h later. A stop whose access is unknown adds nothing.
+    const TIDE_WAIT_HOURS = 12;
+    const tideWaitHours = leg => [leg.from, leg.to].filter(stop => stopAccess(stop) === 'selon la marée').length * TIDE_WAIT_HOURS;
+
     // A leg at its worst: the longest way through its zones; at sea, the slowest of the archive's
     // years; for the diesel, the year most under engine. Its days are its planned ones, or more when
-    // the worst takes longer, with the days waiting for weather.
+    // the worst takes longer, with the waits for the tide and for weather.
     function legWorst(route) {
       const one = routeList(route).at(-1);
       const worst = worstPassage(one, passageSettings());
@@ -3386,13 +3409,15 @@
       const hours = (worst ? worst.hours : one.nm / trialSpeed) * scale;
       const schedule = legSchedule(departs, hours, dayLegs.has(legKey(route)), fraction => pointAlong(path, fraction));
       const seaDays = (schedule.arrives - departs) / DAY;
+      const tideHours = tideWaitHours(route.leg);
       return {
         ...(worst ?? { hoursYear: null, litresYear: null, byYear: false }),
         rough: !worst,
         hours,
         litres: worst ? worst.litres * scale : null,
         seaDays,
-        days: Math.max(plannedHours(route.leg) / 24, seaDays + (boat.waitDays ?? 0)),
+        tideHours,
+        days: Math.max(plannedHours(route.leg) / 24, seaDays + tideHours / 24 + (boat.waitDays ?? 0)),
         longest: range ? range.max : one.nm,
       };
     }
@@ -3416,10 +3441,12 @@
         const year = worst.byYear && worst.hoursYear ? `, ${worst.hoursYear}` : '';
         return `<tr data-leg="${escapeHtml(legKey(route))}" tabindex="0"><td class="leg">${escapeHtml(legKey(route))}</td>` +
           `<td>${whole(daysText(worst.days))}<div class="small">${worst.rough ? 'vent à calculer' : `${whole(formatHours(worst.hours))} en mer${year}`}` +
-          `${worst.longest > routeList(route).at(-1).nm + 0.5 ? `, ${Math.round(worst.longest)} NM` : ''}</div></td>` +
+          `${worst.longest > routeList(route).at(-1).nm + 0.5 ? `, ${Math.round(worst.longest)} NM` : ''}` +
+          `${worst.tideHours ? `, marée ${whole(formatHours(worst.tideHours))}` : ''}</div></td>` +
           `<td>${cell(short.fuel, neededLitres(need.fuel))}</td><td>${cell(short.water, water(need.water))}</td>` +
           `<td>${cell(short.food, daysText(need.food))}</td>` +
-          `<td>${escapeHtml(stopName(to))}<div class="small">${servicesText(stopServices(to))}</div></td></tr>`;
+          `<td>${escapeHtml(stopName(to))}<div class="small">${servicesText(stopServices(to))}` +
+          `${stopAccess(to) === 'selon la marée' ? ` · ${accessText(stopAccess(to))}` : ''}</div></td></tr>`;
       }).join('');
       const capacity = `gasoil ${Math.round(usableLitres(boat))} L utilisables · eau ${boat.waterL ?? '—'} L, ` +
         `${boat.crew ?? '—'} à bord à ${String(boat.waterPerPersonL ?? '—').replace('.', ',')} L par personne et par jour · ` +
@@ -3438,6 +3465,7 @@
       return `<b>Au pire${why('autonomy')}</b> : ${daysText(worst.days)} pour l'étape` +
         (worst.rough ? ' (vent à calculer : en route directe)' : `, dont ${formatHours(worst.hours)} en mer` +
           `${worst.byYear ? ` (${worst.hoursYear})` : ''}, ${Math.round(worst.litres)} L de gasoil${worst.byYear ? ` (${worst.litresYear})` : ''}`) +
+        (worst.tideHours ? `, ${formatHours(worst.tideHours)} d'attente de la marée` : '') +
         `. Depuis le dernier plein : ${flag(short.fuel, need.fuel == null ? 'le gasoil inconnu tant que le vent manque' : `${Math.round(need.fuel)} L de gasoil`)}, ` +
         `${flag(short.water, boat.crew != null && boat.waterPerPersonL != null ? `${Math.round(need.water)} L d'eau` : "l'eau à renseigner")}, ` +
         `${flag(short.food, `${daysText(need.food)} de vivres`)}.`;
