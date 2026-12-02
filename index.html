@@ -209,6 +209,13 @@
     .legend summary { font-weight: 600; cursor: pointer; }
     html:not(.view-only) .legend summary { display: none; }
     .side h2 { margin: 0 0 4px; font-size: 16px; }
+    /* A leg's parts, one at a time under their tabs. */
+    .leg-tabs { position: sticky; top: -12px; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px; margin: 8px -16px 10px; padding: 6px 16px 0; border-bottom: 1px solid var(--line); background: #fff; }
+    .leg-tabs button { margin-bottom: -1px; padding: 5px 9px; border: 1px solid transparent; border-radius: 5px 5px 0 0; background: none; color: #44515e; font: inherit; font-size: 12px; cursor: pointer; }
+    .leg-tabs button:hover { background: #f2f5f9; }
+    .leg-tabs button[aria-selected="true"] { border-color: var(--line); border-bottom-color: #fff; background: #fff; color: var(--route); font-weight: 600; }
+    .leg-tabs .count { color: #8795a3; font-weight: normal; }
+    .leg-part > h3:first-child, .leg-part > div > h3:first-child { margin-top: 4px; }
     .side h3 { margin: 16px 0 4px; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--route); }
     .method-link { margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--route); background: #f2f5f9; }
     .side .small, .leaflet-popup .small { color: #666; font-size: 11px; }
@@ -1309,14 +1316,22 @@
     // The leg's band under both its routes when it has a manual one.
     const highlightPaths = route => (trials.has(legKey(route)) ? [route.path, trials.get(legKey(route)).path] : [route.path]);
 
+    // A leg's panel in parts, one shown at a time under its tabs; the part chosen stays from leg to leg.
+    const LEG_PARTS = [['leg', 'Étape'], ['stops', 'Escales'], ['trial', 'Parcours'], ['wind', 'Vent'], ['tide', 'Marée et courants'],
+      ['watch', 'Vigilance'], ['links', 'Exporter']];
+    let legPart = 'leg';
+
     function renderLeg(route) {
       const { leg } = route;
       const trial = trials.get(legKey(route));
+      const part = (key, html) => `<div class="leg-part" data-part="${key}"${legPart === key ? '' : ' hidden'}>${html}</div>`;
       side.innerHTML =
         `<h2>Étape ${escapeHtml(leg['Étape'])} · ${escapeHtml(leg['Zone / itinéraire'])}</h2>` +
         `<div class="small">${escapeHtml(formatDate(leg['Départ prévu']))} → ${escapeHtml(formatDate(leg['Arrivée prévue']))} · ` +
         `${plannedHours(leg) / 24} jours prévus</div>` +
-        `<div class="small leg-edit">Titre <input type="text" class="leg-title" value="${escapeHtml(leg['Zone / itinéraire'])}"> · ` +
+        `<nav class="leg-tabs" role="tablist">${LEG_PARTS.map(([key, label]) => `<button type="button" role="tab" data-part="${key}" ` +
+          `aria-selected="${key === legPart}">${label}${key === 'watch' ? ' <span class="count"></span>' : ''}</button>`).join('')}</nav>` +
+        part('leg', `<div class="small leg-edit">Titre <input type="text" class="leg-title" value="${escapeHtml(leg['Zone / itinéraire'])}"> · ` +
         `du <input type="date" class="leg-start" value="${escapeHtml(leg['Départ prévu'])}"> ` +
         `au <input type="date" class="leg-end" value="${escapeHtml(leg['Arrivée prévue'])}"></div>` +
         `<label class="small leg-note${leg.note?.trim() ? '' : ' empty'}">Notes <textarea class="leg-notes" rows="2" ` +
@@ -1333,17 +1348,22 @@
         `</select>${why('mode')}</div>` +
         (route.auto.error ? `<div class="small warning">Parcours auto impossible : ${escapeHtml(route.auto.error)}.</div>`
           : route.auto.pending ? `<div class="small">Parcours auto en calcul par la mer…</div>` : '') +
-        `<div class="small leg-worst">${legWorstHtml(route)}</div>` +
-        `<div class="stops"></div>` +
-        `<div class="trial"></div>` +
-        `<div class="watch"></div>` +
-        `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="small tide-key" hidden>PM : pleine mer · BM : basse ` +
+        `<div class="small leg-worst">${legWorstHtml(route)}</div>`) +
+        part('stops', `<div class="stops"></div>`) +
+        part('trial', `<div class="trial"></div>`) +
+        part('wind', `<div class="wind-block"></div>` +
+          `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`) +
+        part('tide', `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="small tide-key" hidden>PM : pleine mer · BM : basse ` +
         `mer · hauteurs au-dessus du zéro des cartes, heures UTC · la flèche : de combien la mer monte ou baisse ensuite, ` +
         `jusqu'à la pleine ou la basse mer suivante</div><div class="tide-stops small"></div>` +
-        `<div class="currents"></div><div class="tide-points"></div></div>` +
-        `<h3>Vers d'autres outils</h3><div class="small leg-links"></div>` +
-        `<div class="wind-block"></div>` +
-        `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`;
+        `<div class="currents"></div><div class="tide-points"></div></div>`) +
+        part('watch', `<div class="watch"></div>`) +
+        part('links', `<h3>Vers d'autres outils</h3><div class="small leg-links"></div>`);
+      side.querySelectorAll('.leg-tabs [data-part]').forEach(button => button.addEventListener('click', () => {
+        legPart = button.dataset.part;
+        side.querySelectorAll('.leg-tabs [data-part]').forEach(one => one.setAttribute('aria-selected', String(one === button)));
+        side.querySelectorAll('.leg-part').forEach(one => { one.hidden = one.dataset.part !== legPart; });
+      }));
       showStopsPanel();
       showTrialPanel();
       showWatchPanel();
@@ -1570,7 +1590,7 @@
         `la date où l'on choisit. La carte ne place aucun port : les candidats viennent du propriétaire, d'une source ` +
         `citée ou d'OpenStreetMap, qu'il faut relire. Accès : à toute heure, ou selon la marée quand un seuil, une écluse, ` +
         `une barre, un estuaire ou un port qui assèche n'ouvre qu'autour de la pleine mer ; ce qu'il coûte se lit dans ` +
-        `« Marée et courants », plus bas.`,
+        `l'onglet « Marée et courants ».`,
       osm: () => `Ports, marinas et mouillages de la zone d'après OpenStreetMap, et ce qui se trouve à ${SERVICES_AROUND_M} m ` +
         `au plus : une pompe à gasoil pour bateaux, de l'eau, une supérette. Une carte écrite par ses contributeurs, inégale ` +
         `d'un endroit à l'autre : ce qu'elle ne montre pas peut exister, d'où « ? » et jamais « non ». À vérifier dans un ` +
@@ -3075,7 +3095,7 @@
           `${point.recheck ? ', à revérifier' : ''}</span></div>` +
           (DEPTH_TYPES.includes(point.type) ? pointTideHtml(point, route, step) : '') + `</li>`).join('')}</ul>`
         : `<div class="small">Aucun point « Courant », « Haut-fond », « Abri » ou « Mouillage » sur l'étape : un raz, une passe, ` +
-          `un haut-fond, un abri ou un mouillage connus des guides s'ajoutent avec les points de vigilance, plus haut.</div>`);
+          `un haut-fond, un abri ou un mouillage connus des guides s'ajoutent dans « Vigilance ».</div>`);
       listenTideCharts(list);
       box.querySelector('.tide-key').hidden = !tideCharts.length;
       list.querySelectorAll('.tide-point').forEach(button => button.addEventListener('click', () => {
@@ -3129,7 +3149,7 @@
       const delta = nm - route.auto.nm;
       const sign = delta >= 0 ? '+' : '−';
       return `<b>${Math.round(nm)} NM</b>, ${sign}${Math.round(Math.abs(delta))} NM par rapport au parcours auto ` +
-        `(${Math.round(route.auto.nm)} NM) ; ses durées et sa marge sont dans le tableau du vent ci-dessous.`;
+        `(${Math.round(route.auto.nm)} NM) ; ses durées et sa marge sont dans le tableau de l'onglet « Vent ».`;
     }
 
     function showTrialPanel() {
@@ -3258,6 +3278,8 @@
       if (!box || !route) return;
       const key = legKey(route);
       const list = watchPoints.get(key) ?? [];
+      const count = side.querySelector('.leg-tabs [data-part="watch"] .count');
+      if (count) count.textContent = list.length ? `· ${list.length}` : '';
       box.innerHTML = `<h3>Points de vigilance</h3>` +
         (list.length ? '' : `<div class="small">Ce qu'il faut savoir à un endroit de l'étape (un courant, un haut-fond, ` +
           `un port, un abri), et d'où vient l'information.</div>`) +
