@@ -45,9 +45,12 @@ const BOAT_DEFAULTS = {
   underKeelM: 0.5,
 };
 const WATCH_TYPES = ['Courant', 'Haut-fond', 'Météo locale', 'Trafic', 'Zone réglementée', 'Écluse ou pont',
-  'Port', 'Abri', 'Formalités', 'Autre'];
+  'Port', 'Abri', 'Mouillage', 'Formalités', 'Autre'];
 const WATCH_LEVELS = ['Danger', 'Attention', 'Info'];
 const WATCH_DEFAULTS = { type: 'Autre', level: 'Attention' };
+// The points whose depth decides when the boat gets there or through, with the tide: a shoal, a shelter, an
+// anchorage (where a leg sailed by day spends the night).
+const DEPTH_TYPES = ['Haut-fond', 'Abri', 'Mouillage'];
 const CANDIDATE_KINDS = ['port', 'marina', 'mouillage'];
 const SERVICES = { fuel: 'gasoil', water: 'eau', food: 'vivres' };
 // How a stop is entered and left; unknown is null. « selon la marée »: a sill, a lock, a bar, an estuary,
@@ -188,6 +191,7 @@ function readVoyage(data, name) {
     note: String(point.note ?? ''),
     source: String(point.source ?? ''),
     recheck: point.recheck === true,
+    depth: DEPTH_TYPES.includes(point.type) ? depthValue(point.depth) : null,
   }));
   if (errors.length) throw new Error(errors.join(' ; '));
   placeLegs(legs);

@@ -95,7 +95,8 @@
     .tl-night.upper { top: 27px; height: 1px; }
     .tl-night.lower { top: 37px; height: 1px; }
     .tl-key.night::before { height: 2px; opacity: 0.55; }
-    .tl-reach { white-space: nowrap; }
+    .tl-reach label, .tl-reach-key > span { white-space: nowrap; }
+    .tl-reach-key { margin: 0 4px 0 8px; }
     .tl-reach input { vertical-align: -2px; }
     .tl-delay { position: absolute; top: 46px; color: var(--trial-land); font-size: 9px; font-weight: 600; white-space: nowrap; pointer-events: none; }
     .tl-cursor { position: absolute; top: 11px; bottom: 0; width: 2px; margin-left: -1px; background: #111; pointer-events: none; }
@@ -108,7 +109,9 @@
     .side .currents li { margin-bottom: 4px; }
     .side .tide h4 { margin: 10px 0 2px; font-size: 13px; }
     .side .tide-points ul { margin: 4px 0; padding: 0; list-style: none; }
-    .side .tide-points li { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .side .tide-points li { margin-bottom: 6px; }
+    .side .tide-points .tide-point-head { display: flex; align-items: center; gap: 6px; }
+    .side .tide-key { margin: 2px 0 6px; }
     .side .tide-point { padding: 0; border: none; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer; }
     .side .tide-point:hover { text-decoration: underline; }
     .side { box-sizing: border-box; width: clamp(360px, 40vw, 580px); overflow: auto; padding: 12px 16px; border-left: 1px solid var(--line); background: #fff; font-size: 13px; }
@@ -140,12 +143,17 @@
     .tide-chart .tide-day-label { fill: #5b6b7c; }
     .tide-chart .tide-needed-label { fill: var(--trial-land); font-weight: 600; }
     .tide-chart .tide-when-label { fill: var(--route); font-weight: 600; }
+    .tide-chart .tide-drop-level { stroke: var(--route); stroke-width: 1; stroke-dasharray: 2 2; }
+    .tide-chart .tide-drop-arrow { stroke: var(--route); stroke-width: 1.8; }
+    .tide-chart .tide-drop polygon { fill: var(--route); }
+    .tide-chart .tide-drop text { fill: var(--route); font-size: 10px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
     .tide-tip { position: absolute; top: -18px; padding: 1px 5px; border-radius: 3px; background: #1d2b3a; color: #fff; font-size: 11px; white-space: nowrap; pointer-events: none; }
     .tide-gauge { display: flex; box-sizing: border-box; align-items: center; gap: 4px; padding: 2px 5px 2px 3px; border: 1.5px solid var(--tide); border-radius: 5px; background: rgba(255, 255, 255, 0.92); }
     .tide-gauge .tube { fill: #fff; stroke: var(--tide); stroke-width: 1.5; }
     .tide-gauge .water { fill: var(--tide); }
     .tide-gauge span { color: #1d2b3a; font-size: 11px; line-height: 1.25; white-space: nowrap; }
     .tide-gauge b { color: var(--tide); font-size: 12px; }
+    .reach-label span { display: inline-block; transform: translate(-50%, -50%); padding: 0 5px; border: 1.5px solid; border-radius: 8px; background: rgba(255, 255, 255, 0.9); font-size: 11px; font-weight: 700; white-space: nowrap; }
     .reach-key { display: inline-block; width: 10px; height: 10px; margin-right: 3px; border-radius: 2px; vertical-align: -1px; }
     /* The way out and the capture itself stay in sight while the options scroll. */
     .capture-panel .capture-actions { position: sticky; top: -12px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -16px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
@@ -153,8 +161,24 @@
     .capture-panel label { display: block; margin: 4px 0; }
     .capture-panel input[type="text"] { box-sizing: border-box; width: 100%; }
     .cap-no-controls .leaflet-control-zoom, .cap-no-controls .leaflet-control-layers { display: none; }
-    .cap-no-legend .legend { display: none; }
-    .cap-no-names .port-label { display: none; }
+    .hide-legend .legend { display: none; }
+    .hide-names .port-label { display: none; }
+    /* The bar on the map's right: what the map shows. A part hidden reads pale and struck through. */
+    .map-tools { position: relative; display: flex; flex-direction: column; padding: 2px; border-radius: 6px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+    .map-tools .tools-list { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: thin; }
+    .map-tools button { position: relative; display: flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 5px; border: none; border-radius: 4px; background: none; color: #1d2b3a; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    .map-tools button:hover { background: #e7eef7; }
+    .map-tools button svg { flex: none; }
+    .map-tools button[aria-pressed="false"] svg { opacity: 0.3; filter: grayscale(1); }
+    .map-tools button[aria-pressed="false"]::after { content: ''; position: absolute; top: 14px; left: 4px; width: 22px; height: 1.6px; background: #1d2b3a; transform: rotate(-45deg); }
+    .map-tools button[aria-pressed="false"] .tool-label { color: #8795a3; }
+    .map-tools hr { width: 70%; margin: 2px auto; border: none; border-top: 1px solid var(--line); }
+    .map-tools .tool-label { display: none; }
+    .map-tools.folded .tools-list { display: none; }
+    .map-tools.folded.some-hidden .tools-head::after { content: ''; position: absolute; top: 3px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--trial-land); }
+    .tools-tip { position: absolute; right: calc(100% + 6px); padding: 2px 7px; border-radius: 3px; background: #1d2b3a; color: #fff; font-size: 11px; white-space: nowrap; pointer-events: none; transform: translateY(-50%); }
+    .view-only .map-tools .tool-label { display: inline; }
+    .view-only .tools-tip, .capturing .map-tools { display: none; }
     .capture-title { max-width: 60vw; padding: 5px 10px; border-radius: 4px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); color: #1d2b3a; font-size: 16px; font-weight: 600; }
     .nm-scale { padding: 2px 6px 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.85); color: #1d2b3a; font-size: 11px; }
     .nm-scale .bar { height: 5px; margin-bottom: 2px; border: 1.5px solid #1d2b3a; border-top: none; }
@@ -387,7 +411,7 @@
     <div class="map-column">
       <div id="map"></div>
       <div class="timeline" hidden>
-        <div class="tl-head"><span class="tl-status"></span><span class="tl-reach"><label><input type="checkbox" class="reach-toggle"> rayon d'une journée</label><button type="button" class="why" data-why="reach" aria-label="Explication">?</button></span><span class="tl-note"></span></div>
+        <div class="tl-head"><span class="tl-status"></span><span class="tl-reach"><label><input type="checkbox" class="reach-toggle"> rayon d'action</label><span class="tl-reach-key"></span><button type="button" class="why" data-why="reach" aria-label="Explication">?</button></span><span class="tl-note"></span></div>
         <div class="tl-track" tabindex="0" aria-label="Frise du voyage : glisser, molette ou flèches pour changer de date"></div>
       </div>
     </div>
@@ -461,7 +485,9 @@
       'Zone réglementée': `<circle cx="6" cy="6" r="4.8"/><path d="M3.4 6h5.2"/>`,
       'Écluse ou pont': `<path d="M0.8 4.5h10.4M2 4.5V10M10 4.5V10M2 10c0-3.6 8-3.6 8 0"/>`,
       'Port': `<path d="M6 1.2V9"/><path ${filled} d="M6.6 1.8 10.4 8H6.6zM5.4 3.4 2 8h3.4zM1.2 9.2h9.6L9.2 11H2.8z"/>`,
-      'Abri': `<circle cx="6" cy="2.2" r="1.2"/><path d="M6 3.4v7.4M3.6 5.2h4.8M1.4 7.6c.6 2.2 2.4 3.2 4.6 3.2s4-1 4.6-3.2"/>`,
+      // The anchor is the anchorage, as for the zones' candidates; a shelter, a roof.
+      'Abri': `<path d="M1.2 6.4 6 1.8l4.8 4.6M2.8 5v5.6h6.4V5"/>`,
+      'Mouillage': `<circle cx="6" cy="2.2" r="1.2"/><path d="M6 3.4v7.4M3.6 5.2h4.8M1.4 7.6c.6 2.2 2.4 3.2 4.6 3.2s4-1 4.6-3.2"/>`,
       'Formalités': `<path d="M2.5 1.2V11"/><path ${filled} d="M2.5 1.6H10L8.4 4.2 10 6.8H2.5z"/>`,
     };
     // Without a type, the sign alone: « ! » in a triangle, « i » in a square.
@@ -585,6 +611,10 @@
         `<div class="watch-legend" hidden>${WATCH_LEVELS.map(level =>
           `<span>${watchMarkHtml({ type: 'Autre', level, recheck: false }, 16)}${level}</span>`).join('')}</div>` +
         `<div class="watch-legend" hidden>Points de vigilance : cliquer pour le détail ; « ? », à revérifier</div>` +
+        `<div class="tide-legend" hidden><svg viewBox="0 0 14 36" style="height: 18px"><rect x="1" y="1" width="12" height="34" rx="3" ` +
+        `fill="#fff" stroke="${cssColor('--tide')}" stroke-width="2"/><rect x="3" y="18" width="8" height="15" rx="1.5" ` +
+        `fill="${cssColor('--tide')}"/></svg>Marée au port, à l'heure de la frise : hauteur au-dessus du zéro des cartes, ` +
+        `↑ montante, ↓ descendante ; puis la prochaine PM (pleine mer) ou BM (basse mer)</div>` +
         `<div class="isobath-legend isobath-lines" hidden>${[...ISOBATH_LEVELS].reverse().map(({ depth, weight }) =>
           `<span><svg viewBox="0 0 20 12"><line x1="0" y1="6" x2="20" y2="6" stroke="${cssColor(`--isobath-${depth}`)}" ` +
           `stroke-width="${weight}"/></svg>${depth} m</span>`).join('')}</div>` +
@@ -705,8 +735,8 @@
     }
 
     // A point as the file and the browser's storage keep it, without its place on the map.
-    const plainPoint = ({ at, type, level, title, note, source, recheck }) =>
-      ({ at: [at.lat, at.lng], type, level, title, note, source, recheck });
+    const plainPoint = ({ at, type, level, title, note, source, recheck, depth }) =>
+      ({ at: [at.lat, at.lng], type, level, title, note, source, recheck, ...(DEPTH_TYPES.includes(type) && depth != null ? { depth } : {}) });
 
     // A voyage read (readVoyage) replaces what the map shows. handle: the file on disk that
     // « Enregistrer » writes again, where the browser allows it.
@@ -1039,6 +1069,8 @@
         route.number.setOpacity(opacity);
       });
       drawWatch();
+      // The other legs hidden in the bar on the map: the leg now shown comes back, the one left goes.
+      if (hidesSome()) applyView();
     }
 
     function showVoyage() {
@@ -1305,7 +1337,9 @@
         `<div class="stops"></div>` +
         `<div class="trial"></div>` +
         `<div class="watch"></div>` +
-        `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="tide-stops small"></div>` +
+        `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="small tide-key" hidden>PM : pleine mer · BM : basse ` +
+        `mer · hauteurs au-dessus du zéro des cartes, heures UTC · la flèche : de combien la mer monte ou baisse ensuite, ` +
+        `jusqu'à la pleine ou la basse mer suivante</div><div class="tide-stops small"></div>` +
         `<div class="currents"></div><div class="tide-points"></div></div>` +
         `<h3>Vers d'autres outils</h3><div class="small leg-links"></div>` +
         `<div class="wind-block"></div>` +
@@ -1366,7 +1400,7 @@
 
     // Garmin's names for a waypoint's symbol, which a chart plotter shows; an app that does not know
     // them shows its own mark.
-    const GPX_SYMBOLS = { 'Abri': 'Anchor', 'Port': 'Marina', 'Écluse ou pont': 'Bridge', 'Zone réglementée': 'Restricted Area',
+    const GPX_SYMBOLS = { 'Abri': 'Anchor', 'Mouillage': 'Anchor', 'Port': 'Marina', 'Écluse ou pont': 'Bridge', 'Zone réglementée': 'Restricted Area',
       'Formalités': 'Flag, Blue' };
 
     // What a leg's exports carry: its two ports, each of its routes with its length, and its points
@@ -1378,8 +1412,8 @@
       return {
         key,
         ports: [
-          [leg['Position embarquement'], `${key} départ · ${leg['Embarquement hypothétique'] ?? ''}`],
-          [leg['Position débarquement'], `${key} arrivée · ${leg['Débarquement hypothétique'] ?? ''}`],
+          [leg['Position embarquement'], `${key} départ · ${stopName(leg.from)}`],
+          [leg['Position débarquement'], `${key} arrivée · ${stopName(leg.to)}`],
         ],
         routes: [{ name: ROUTE_NAMES.auto, letter: 'A', path: route.path, nm: route.auto.nm },
           ...(trial ? [{ name: ROUTE_NAMES.manual, letter: 'M', path: trial.path, nm: pathNm(trial.path) }] : [])]
@@ -1551,10 +1585,12 @@
         `posé à terre est refusé. En ligne droite : pour un canal, que le trait de côte ignore ; le parcours auto joint ` +
         `les deux escales tout droit, et le parcours manuel relie ses passages tout droit, posés le long du canal, même à ` +
         `terre. Une étape en ligne droite se fait au moteur, sans vent calculé.`,
-      reach: () => `La mer que le voilier atteint en une journée depuis là où il est, par le plus court chemin en mer ` +
-        `(les côtes de la carte, à un mille près), à ${trialSpeed} nd : 24 h pour une étape naviguée jour et nuit, du lever ` +
+      reach: () => `Rayon d'action : la mer que le voilier atteint depuis là où il est, par le plus court chemin en mer ` +
+        `(les côtes de la carte, à un mille près), à ${trialSpeed} nd, la vitesse moyenne à la voile des réglages du ` +
+        `bateau (ni le vent du jour ni le moteur) : 24 h pour une étape naviguée jour et nuit, du lever ` +
         `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été ; en anneaux plus foncés ` +
-        `vers le bateau, la moitié et le quart de ce temps (12 h et 6 h jour et nuit). Pour chercher un abri ou ` +
+        `vers le bateau, la moitié et le quart de ce temps (12 h et 6 h jour et nuit), chacun de sa couleur, ses heures écrites ` +
+        `sur sa limite, ses milles à côté de la case. Pour chercher un abri ou ` +
         `une escale : la carte n'en place aucun.`,
       shares: () => {
         const t = windStats.thresholds;
@@ -1584,14 +1620,17 @@
       delay: () => `Des jours de retard au départ de l'étape, pour voir ce que la suite absorbe : chaque étape attend ` +
         `l'arrivée de la précédente, et la frise montre en rouge une arrivée après la date prévue. Une simulation gardée ` +
         `dans ce navigateur, pas dans le fichier de voyage.`,
-      tide: () => `La marée compte à deux endroits. Aux escales qu'un seuil, une écluse, une barre ou un port qui assèche ` +
+      tide: () => `La marée compte à trois endroits. Aux escales qu'un seuil, une écluse, une barre ou un port qui assèche ` +
         `n'ouvrent qu'autour de la pleine mer : leur accès « selon la marée », réglé sous l'escale, compte au pire ` +
         `${TIDE_WAIT_HOURS} h d'attente, la pleine mer suivante, dans la marge et l'autonomie. Avec la profondeur qui ` +
         `limite l'escale, la carte calcule la marée au marégraphe le plus proche : les heures où l'eau suffit au bateau, ` +
         `l'attente à l'heure prévue et, au pire, la plus longue fermeture de la semaine autour du jour prévu, qui ` +
-        `remplace les ${TIDE_WAIT_HOURS} h. Et aux passages où le courant ` +
-        `porte ou refoule : les courants forts du modèle, et les raz, passes et hauts-fonds connus des guides, notés en points ` +
-        `de vigilance « Courant » ou « Haut-fond ». L'heure se cale avec l'annuaire des marées, pas avec la carte.`,
+        `remplace les ${TIDE_WAIT_HOURS} h. Aux hauts-fonds, abris et mouillages de l'étape, notés en points de vigilance ` +
+        `« Haut-fond », « Abri » ou « Mouillage » avec leur profondeur : les heures où l'eau suffit, autour du passage que ` +
+        `prévoit la frise. ` +
+        `Et aux passages où le courant porte ou refoule : les courants forts du modèle, et les raz et passes connus des ` +
+        `guides, en points « Courant ». Sur chaque courbe, la flèche dit de combien la mer monte ou baisse ensuite : à ` +
+        `l'arrivée, l'eau et la chaîne qu'il faut au mouillage. L'heure se cale avec l'annuaire des marées, pas avec la carte.`,
       draft: () => `Tirant d'eau : 1,67 à 1,68 m pour un Hallberg-Rassy 352 (fiches de boat-specs.com et des courtiers ; ` +
         `une annonce à 1,80 m se contredit), valeur d'essai à vérifier sur le bateau. Sous la quille, le pied de pilote : ` +
         `30 à 50 cm d'habitude, plus sur un fond mal connu, par houle ou forte pression (bateaux.com) ; 50 cm ici, les ` +
@@ -1601,6 +1640,10 @@
         `telle que la donnent la carte ou le guide : négative quand ça assèche (un seuil à 1,2 m au-dessus du zéro : ` +
         `−1,2). L'eau disponible est cette profondeur plus la hauteur de la marée ; il faut le tirant d'eau plus le pied ` +
         `de pilote, réglés avec le bateau. Sa source va dans « Source ».`,
+      pointDepth: () => `La profondeur du haut-fond, du mouillage ou de l'abri, au zéro des cartes, telle que la donne la carte ` +
+        `marine : la plus faible sonde du passage ou de l'endroit où l'on mouille, négative quand ça assèche. Avec la marée du marégraphe le ` +
+        `plus proche, « Marée et courants » donne les heures où il y a assez d'eau pour le tirant d'eau et le pied de ` +
+        `pilote, autour du passage que prévoit la frise. Sa source va dans « Source ».`,
       tideGauge: () => `La marée du marégraphe le plus proche (TICON-3 : constantes harmoniques de 3 471 marégraphes, ` +
         `DGFI-TUM, 2022, CC BY 4.0), calculée par la carte avec 37 composantes. Contrôlée sur 7 jours de l'UKHO à Newlyn et ` +
         `Douvres : heures à 6 min près, jusqu'à 23 min aux pleines mers de Douvres ; hauteurs à 20 cm près. Le zéro est la ` +
@@ -2450,9 +2493,10 @@
       const { step, state } = where;
       const { leg } = step.route;
       const when = formatWhen(timelineAt);
-      if (state === 'arrived') return `${when} · arrivé à ${escapeHtml(leg['Débarquement hypothétique'])}`;
+      // The stop's name as the map shows it: a voyage made by hand has no workbook names.
+      if (state === 'arrived') return `${when} · arrivé à ${escapeHtml(stopName(leg.to))}`;
       if (state === 'port') {
-        return `${when} · au port, ${escapeHtml(leg['Embarquement hypothétique'])} · départ de l'étape ` +
+        return `${when} · au port, ${escapeHtml(stopName(leg.from))} · départ de l'étape ` +
           `${escapeHtml(leg['Étape'])} ${formatWhen(step.departs)}`;
       }
       const end = L.latLng(step.path.at(-1));
@@ -2609,8 +2653,9 @@
       const { start, end } = lastPlan.span;
       track.querySelector('.tl-cursor').style.left = `${((timelineAt - start) / (end - start)) * 100}%`;
       const where = boatAt(lastPlan, timelineAt);
-      const status = boatStatus(where) + reachText(where);
+      const status = boatStatus(where);
       timeline.querySelector('.tl-status').innerHTML = status;
+      timeline.querySelector('.tl-reach-key').innerHTML = reachLegend(where);
       showReach(where);
       boatMarker.setLatLng(where.at).bindTooltip(status, { direction: 'top', offset: [0, -16] });
       boatMarker.off('click').on('click', () => goTo(where.step.route));
@@ -2618,7 +2663,7 @@
       drawTideGauges();
     }
 
-    // The sea the boat reaches in a day from where it is, while « rayon d'une journée » is ticked:
+    // The sea the boat reaches in a day from where it is, while « rayon d'action » is ticked:
     // 24 h at the mean speed, or from sunrise to sunset for a leg sailed by day only.
     const reachToggle = timeline.querySelector('.reach-toggle');
     let reachLayer = null;
@@ -2631,12 +2676,12 @@
       return { hours, nm: trialSpeed * hours, byDay: !!sun };
     }
 
-    function reachText(where) {
+    // Beside « rayon d'action » once ticked: each ring's colour, hours and miles, and the speed.
+    function reachLegend(where) {
       if (!reachToggle.checked) return '';
       const { hours, nm, byDay } = reachDay(where);
-      const parts = [...REACH_PARTS].reverse().map(({ part, colour }) => `<span class="reach-key" style="background: ${colour}"></span>` +
-        `${Math.round(hours * part)} h ${Math.round(nm * part)} NM`).join(' · ');
-      return ` · rayon par la mer, à ${trialSpeed} nd${byDay ? ', de jour' : ''} : ${parts}`;
+      return [...REACH_PARTS].reverse().map(({ part, colour }) => `<span><i class="reach-key" style="background: ${colour}"></i>` +
+        `${Math.round(hours * part)} h ${Math.round(nm * part)} NM</span>`).join(' · ') + ` · à ${trialSpeed} nd${byDay ? ', de jour' : ''}`;
     }
 
     // Computed once the cursor rests a moment: dragged, it would fall behind.
@@ -2655,9 +2700,14 @@
         const key = `${where.at.lat.toFixed(3)},${where.at.lng.toFixed(3)}|${Math.round(nm)}`;
         if (key === reachKey) return;
         reachKey = key;
-        const { url, bounds } = reachOverlay(seaReach(coast, [where.at.lat, where.at.lng], nm));
+        const { hours } = reachDay(where);
+        const { url, bounds, labels } = reachOverlay(seaReach(coast, [where.at.lat, where.at.lng], nm));
         reachLayer?.remove();
-        reachLayer = L.imageOverlay(url, bounds, { interactive: false }).addTo(map);
+        reachLayer = L.layerGroup([L.imageOverlay(url, bounds, { interactive: false }),
+          ...labels.map((at, i) => at && L.marker(at, { interactive: false, keyboard: false,
+            icon: L.divIcon({ className: 'reach-label', iconSize: null,
+              html: `<span style="border-color: ${REACH_PARTS[i].ink}; color: ${REACH_PARTS[i].ink}">` +
+                `${Math.round(hours * REACH_PARTS[i].part)} h</span>` }) })).filter(Boolean)]).addTo(map);
       }, 150);
     }
     reachToggle.addEventListener('change', moveBoat);
@@ -2763,8 +2813,8 @@
         `${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd, ${sense}.`;
     }
 
-    // The points of vigilance the tide decides: a race or a pass, a shoal.
-    const TIDE_TYPES = ['Courant', 'Haut-fond'];
+    // The points of vigilance the tide decides: a race or a pass, and with their depth a shoal, a shelter.
+    const TIDE_TYPES = ['Courant', ...DEPTH_TYPES];
 
     const tideClock = ms => {
       const date = new Date(ms);
@@ -2839,13 +2889,19 @@
           `il faut ${escapeHtml(tideMetres(needed))}</text>`);
       }
       parts.push(`<path class="tide-curve" d="${curve.map((metres, k) => `${k ? 'L' : 'M'}${x(start + k * TIDE_STEP_MS)},${y(metres)}`).join('')}"/>`);
+      // Where the tide doubles (Portland, the Solent), turns come close: a turn too near the last one written keeps its
+      // dot, its hour and height on hover.
+      let written = -Infinity;
       for (const one of tideExtremes(found.gauge, start, end)) {
         const at = Math.min(width - 34, Math.max(34, Number(x(one.at))));
         const level = one.height - found.datum;
-        parts.push(`<circle class="tide-turn" cx="${x(one.at)}" cy="${y(level)}" r="2.5"/>` +
-          `<text class="tide-turn-label" x="${at}" y="${(Number(y(level)) + (one.high ? -5 : 12)).toFixed(1)}" text-anchor="middle">` +
+        parts.push(`<circle class="tide-turn" cx="${x(one.at)}" cy="${y(level)}" r="2.5"/>`);
+        if (at - written < 76) continue;
+        written = at;
+        parts.push(`<text class="tide-turn-label" x="${at}" y="${(Number(y(level)) + (one.high ? -5 : 12)).toFixed(1)}" text-anchor="middle">` +
           `${one.high ? 'PM' : 'BM'} ${tideClock(one.at)} · ${escapeHtml(tideMetres(level))}</text>`);
       }
+      if (when != null) parts.push(tideDropSvg(found, when, end, x, y, width));
       if (when != null) {
         parts.push(`<line class="tide-when" x1="${x(when)}" x2="${x(when)}" y1="${top - 4}" y2="${bottom}"/>` +
           `<text class="tide-when-label" x="${Math.min(width - 34, Math.max(34, Number(x(when))))}" y="${height - 3}" ` +
@@ -2853,6 +2909,90 @@
       }
       return `<div class="tide-chart" data-chart="${index}"><svg viewBox="0 0 ${width} ${height}" role="img" ` +
         `aria-label="Courbe de marée">${parts.join('')}</svg><div class="tide-tip" hidden></div></div>`;
+    }
+
+    // By how much the water rises or falls after the moment, to the next turn (the one after when the next is within
+    // the hour): at an arrival, the question of anchoring. Drawn as a step: the moment's level carried to the turn, and
+    // an arrow down or up to the turn's.
+    function tideDropSvg(found, when, end, x, y, width) {
+      const turns = tideExtremes(found.gauge, when, end);
+      const turn = turns[0] && turns[0].at - when < HOUR ? turns[1] : turns[0];
+      if (!turn) return '';
+      const from = tideHeights(found.gauge, when, 1, TIDE_STEP_MS)[0] - found.datum;
+      const to = turn.height - found.datum;
+      const change = to - from;
+      const [x0, x1, y0, y1] = [Number(x(when)), Number(x(turn.at)), Number(y(from)), Number(y(to))];
+      const tip = y1 + (change < 0 ? -3 : 3);
+      const head = change < 0 ? `${x1 - 4},${tip - 6} ${x1 + 4},${tip - 6} ${x1},${tip}` : `${x1 - 4},${tip + 6} ${x1 + 4},${tip + 6} ${x1},${tip}`;
+      const left = x1 > width - 44;
+      const words = `${change < 0 ? '−' : '+'}${tideMetres(Math.abs(change))}`;
+      return `<g class="tide-drop"><title>D'ici la ${turn.high ? 'pleine' : 'basse'} mer de ${tideClock(turn.at)}, la mer ` +
+        `${change < 0 ? 'baisse' : 'monte'} de ${tideMetres(Math.abs(change))}</title>` +
+        `<line class="tide-drop-level" x1="${x0}" x2="${x1}" y1="${y0}" y2="${y0}"/>` +
+        `<line class="tide-drop-arrow" x1="${x1}" x2="${x1}" y1="${y0}" y2="${tip}"/><polygon points="${head}"/>` +
+        `<text x="${left ? x1 - 5 : x1 + 5}" y="${((y0 + y1) / 2 + 3).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">` +
+        `${escapeHtml(words)}</text></g>`;
+    }
+
+    // When the boat passes nearest a place on the timeline: the fraction of its path nearest to it (within a segment
+    // measured on the map's projection, the lengths on the sphere), then its hours under way, the nights stopped added.
+    function passingTime(step, place) {
+      const points = step.path.map(point => L.latLng(point));
+      const target = map.project(L.latLng(place), 12);
+      const lengths = points.slice(1).map((to, i) => map.distance(points[i], to));
+      let best = null;
+      let done = 0;
+      points.slice(1).forEach((to, i) => {
+        const a = map.project(points[i], 12);
+        const ab = map.project(to, 12).subtract(a);
+        const square = ab.x ** 2 + ab.y ** 2;
+        const t = square ? Math.min(1, Math.max(0, ((target.x - a.x) * ab.x + (target.y - a.y) * ab.y) / square)) : 0;
+        const nm = map.distance(map.unproject(a.add(ab.multiplyBy(t)), 12), place) / METERS_PER_NM;
+        if (!best || nm < best.nm) best = { nm, along: done + t * lengths[i] };
+        done += lengths[i];
+      });
+      let at = step.departs + (done ? best.along / done : 0) * step.hours * HOUR;
+      for (const [from, to] of step.schedule.stops) if (from < at) at += to - from;
+      return { at, nm: best.nm };
+    }
+
+    // A shoal or a shelter of the leg: the tide at the nearest gauge around the moment the boat passes nearest to it
+    // on the timeline (the planned day while the route is computed); with its depth, the hours with enough water.
+    function pointTideHtml(point, route, step) {
+      const place = [point.at.lat, point.at.lng];
+      const near = nearestTideRow(place);
+      const { depth } = point;
+      const needed = depth == null ? null : boat.draftM + boat.underKeelM - depth;
+      if (!near) return `<div class="small tide-detail">Marée : chargement des marégraphes…</div>`;
+      if (near.none || near.m2 < TIDE_MATTERS_M2) {
+        if (depth == null) return '';
+        return `<div class="small tide-detail">${needed <= 0 ? 'Assez d\'eau' : '<span class="warning">Pas assez d\'eau</span>'} : ` +
+          `${escapeHtml(depthText(depth))}, il en faut ${escapeHtml(tideMetres(boat.draftM + boat.underKeelM, 2))} ; ` +
+          `${near.none ? `aucun marégraphe à moins de ${TIDE_GAUGE_MAX_NM} NM` : 'la marée y compte peu'}.</div>`;
+      }
+      const found = nearestTideGauge(place);
+      const passing = step?.path ? passingTime(step, place) : null;
+      const middle = passing?.at ?? utcDate(route.leg['Départ prévu']).getTime() + 12 * HOUR;
+      const start = middle - 7 * HOUR;
+      const end = middle + 19 * HOUR;
+      const windows = needed == null || needed <= 0 ? null : tideWindows(found, needed, start, end);
+      const lines = [];
+      if (depth == null) lines.push(`Sa profondeur, à saisir dans le point d'après la carte marine, donne les heures où il y a assez d'eau.`);
+      else if (needed <= 0) lines.push(`Assez d'eau à toute heure : ${escapeHtml(depthText(depth))}.`);
+      if (passing) {
+        const where = passing.nm >= 1 ? `, au plus près (${Math.round(passing.nm)} NM de la route)` : '';
+        const inside = windows?.find(([open, close]) => passing.at >= open && passing.at <= close);
+        const next = windows?.find(([open]) => open > passing.at);
+        lines.push(`Passage d'après la frise${where} : ${dayOf(passing.at)} ${tideClock(passing.at)}` + (!windows ? '.'
+          : inside ? ', assez d\'eau.'
+            : next ? `, ${tideDuration((next[0] - passing.at) / HOUR)} d'attente, jusqu'à ${tideClock(next[0])}.`
+              : ', <span class="warning">pas assez d\'eau dans les heures qui suivent</span>.'));
+      }
+      tideCharts.push({ found, start, end });
+      return `<div class="tide-detail"><div class="small">Marégraphe ${found.nm < 1 ? 'à moins d\'1 NM' : `à ${Math.round(found.nm)} NM`}` +
+        `${why('tideGauge')}</div>` +
+        tideChartHtml(found, start, end, { index: tideCharts.length - 1, when: passing?.at ?? null, moment: 'passage', needed, windows }) +
+        lines.map(line => `<div class="small">${line}</div>`).join('') + `</div>`;
     }
 
     // Hovered, a tide curve gives the hour and the height there.
@@ -2877,6 +3017,8 @@
     // between the datum and the highest the gauge reaches, and whether it rises or falls.
     function drawTideGauges() {
       tideGaugeLayer.clearLayers();
+      const legendLine = document.querySelector('.legend .tide-legend');
+      legendLine.hidden = true;
       if (!shownRoute || timelineAt == null) return;
       for (const stop of [shownRoute.leg.from, shownRoute.leg.to]) {
         const near = nearestTideRow(stopPosition(stop));
@@ -2899,6 +3041,7 @@
           (next ? `<br>${next.high ? 'pleine mer' : 'basse mer'} à ${tideClock(next.at)} (${escapeHtml(tideMetres(next.height - found.datum))})` : '') +
           `<br>marégraphe à ${found.nm < 1 ? 'moins d\'1' : Math.round(found.nm)} NM ; la frise la fait bouger`, { direction: 'top', className: 'wrap-tip' })
           .addTo(tideGaugeLayer);
+        legendLine.hidden = false;
       }
     }
 
@@ -2926,12 +3069,15 @@
       listenTideCharts(box.querySelector('.tide-stops'));
       const points = (watchPoints.get(legKey(route)) ?? []).filter(point => TIDE_TYPES.includes(point.type));
       const list = box.querySelector('.tide-points');
-      list.innerHTML = `<h4>Courants et hauts-fonds signalés</h4>` + (points.length
-        ? `<ul>${points.map((point, i) => `<li>${watchMarkHtml(point, 18)}<button type="button" class="tide-point" data-index="${i}">` +
-          `${escapeHtml(watchTitle(point))}</button><span class="small">${escapeHtml(point.level)}` +
-          `${point.recheck ? ', à revérifier' : ''}</span></li>`).join('')}</ul>`
-        : `<div class="small">Aucun point « Courant » ou « Haut-fond » sur l'étape : un raz, une passe ou un haut-fond connus des ` +
-          `guides s'ajoutent avec les points de vigilance, plus haut.</div>`);
+      list.innerHTML = `<h4>Courants, hauts-fonds, abris et mouillages signalés</h4>` + (points.length
+        ? `<ul>${points.map((point, i) => `<li><div class="tide-point-head">${watchMarkHtml(point, 18)}<button type="button" ` +
+          `class="tide-point" data-index="${i}">${escapeHtml(watchTitle(point))}</button><span class="small">${escapeHtml(point.level)}` +
+          `${point.recheck ? ', à revérifier' : ''}</span></div>` +
+          (DEPTH_TYPES.includes(point.type) ? pointTideHtml(point, route, step) : '') + `</li>`).join('')}</ul>`
+        : `<div class="small">Aucun point « Courant », « Haut-fond », « Abri » ou « Mouillage » sur l'étape : un raz, une passe, ` +
+          `un haut-fond, un abri ou un mouillage connus des guides s'ajoutent avec les points de vigilance, plus haut.</div>`);
+      listenTideCharts(list);
+      box.querySelector('.tide-key').hidden = !tideCharts.length;
       list.querySelectorAll('.tide-point').forEach(button => button.addEventListener('click', () => {
         const point = points[Number(button.dataset.index)];
         map.panTo(point.at);
@@ -3040,6 +3186,7 @@
     }
 
     const watchDetailHtml = point => (point.note ? `<div class="watch-note">${escapeHtml(point.note)}</div>` : '') +
+      (DEPTH_TYPES.includes(point.type) && point.depth != null ? `<div class="small">${escapeHtml(depthText(point.depth))}</div>` : '') +
       watchSourceHtml(point.source) + (point.recheck ? `<span class="tag">à revérifier</span>` : '');
 
     function drawWatch() {
@@ -3077,7 +3224,7 @@
 
     function placeWatchPoint(latlng) {
       const key = legKey(placing);
-      const point = { at: rounded(latlng.wrap()), ...WATCH_DEFAULTS, title: '', note: '', source: '', recheck: false };
+      const point = { at: rounded(latlng.wrap()), ...WATCH_DEFAULTS, title: '', note: '', source: '', recheck: false, depth: null };
       watchPoints.set(key, [...(watchPoints.get(key) ?? []), point]);
       closeWatch();
       watchOpen = point;
@@ -3094,6 +3241,8 @@
         `<div class="kinds"><label>Type<select class="w-type">${options(WATCH_TYPES, point.type)}</select></label>` +
         `<label>Niveau<select class="w-level">${options(WATCH_LEVELS, point.level)}</select></label></div>` +
         `<label>Titre<input type="text" class="w-title" value="${escapeHtml(point.title)}" placeholder="ce qu'on y surveille, en quelques mots"></label>` +
+        (DEPTH_TYPES.includes(point.type) ? `<label class="small">Profondeur au zéro des cartes <input type="number" ` +
+          `class="w-depth" min="-10" max="30" step="0.1" value="${point.depth ?? ''}"> m${why('pointDepth')}</label>` : '') +
         `<label>Ce qu'il faut savoir<textarea class="w-note" rows="4">${escapeHtml(point.note)}</textarea></label>` +
         `<label>Source<input type="text" class="w-source" value="${escapeHtml(point.source)}" placeholder="un lien, un guide, un équipier"></label>` +
         `<label class="check"><input type="checkbox" class="w-recheck"${point.recheck ? ' checked' : ''}>` +
@@ -3161,6 +3310,13 @@
           drawWatch();
         });
         look('.w-type', 'type', target => target.value);
+        // A shoal or a shelter asks its depth, the other types none.
+        item.querySelector('.w-type')?.addEventListener('change', showWatchPanel);
+        item.querySelector('.w-depth')?.addEventListener('change', event => {
+          point.depth = depthValue(event.target.value);
+          markModified();
+          showTidePanel();
+        });
         look('.w-level', 'level', target => target.value);
         look('.w-recheck', 'recheck', target => target.checked);
         item.querySelector('.watch-done')?.addEventListener('click', () => {
@@ -4340,12 +4496,11 @@
 
     guarded(bar.querySelector('.new'), showNewVoyage);
 
-    // « Capture… »: the map becomes the preview of an image, each part ticked or not in a panel, then the browser
-    // captures the tab (no tile server has to allow its tiles into a canvas) and the image opens in capture.html to
-    // be cropped. A part unticked leaves the map: its layers are kept aside, and put back when ticked again or when
-    // the capture closes; what the map draws again meanwhile is kept aside as it comes (the map's « layeradd »).
-    const CAPTURE_FORMATS = { 'comme l\'écran': null, '16:9': 16 / 9, '4:3': 4 / 3, 'A4 paysage': Math.SQRT2, 'A4 portrait': Math.SQRT1_2, 'carré': 1 };
-    const CAPTURE_PARTS = {
+    // What the map shows, chosen in the bar on its right: each part or not, the ports' names, the legend, the other
+    // legs faded or hidden while a leg is shown. A part hidden leaves the map: its layers are kept aside and put back
+    // when it is shown again; what the map draws again meanwhile is kept aside as it comes (the map's « layeradd »).
+    // Kept in this browser for whoever looks, never in the voyage file. « Capture… » starts from it and gives it back.
+    const MAP_PARTS = {
       auto: ['Parcours auto', () => [...legRoutes.values()].map(route => route.line)],
       manual: ['Parcours manuels et leurs passages', () => [...trials.values()].flatMap(trial => [trial.line, trial.markers])],
       numbers: ['Numéros des étapes', () => [...legRoutes.values()].map(route => route.number)],
@@ -4358,13 +4513,24 @@
       watch: ['Points de vigilance', () => [watchMarkers]],
       boat: ['Voilier à la date de la frise', () => [boatMarker]],
     };
-    const capture = {
-      on: false,
-      kept: new Set(),
-      shown: Object.fromEntries(Object.keys(CAPTURE_PARTS).map(key => [key, true])),
-      others: 'estompées',
+    const VIEW_KEY = 'map-view';
+    const view = {
+      shown: Object.fromEntries(Object.keys(MAP_PARTS).map(key => [key, true])),
       names: true,
       legend: true,
+      others: 'estompées',
+      folded: phoneQuery.matches,
+    };
+    const hiddenLayers = new Set();
+    const keepView = () => storeSet(VIEW_KEY, structuredClone(view));
+
+    // « Capture… »: the map becomes the preview of an image, each part ticked or not in a panel, then the browser
+    // captures the tab (no tile server has to allow its tiles into a canvas) and the image opens in capture.html to
+    // be cropped.
+    const CAPTURE_FORMATS = { 'comme l\'écran': null, '16:9': 16 / 9, '4:3': 4 / 3, 'A4 paysage': Math.SQRT2, 'A4 portrait': Math.SQRT1_2, 'carré': 1 };
+    const capture = {
+      on: false,
+      before: null,
       scale: true,
       controls: false,
       timeline: false,
@@ -4380,21 +4546,115 @@
           [route.line, route.number, trials.get(legKey(route))?.line, trials.get(legKey(route))?.markers].includes(layer)) ||
         [...watchPoints].some(([key, list]) => key !== legKey(shownRoute) && list.some(point => watchMarkerOf.get(point) === layer));
     }
-    const captureHides = layer => capture.on &&
-      (Object.entries(CAPTURE_PARTS).some(([key, [, layers]]) => !capture.shown[key] && layers().includes(layer)) ||
-        (capture.others === 'masquées' && otherLegLayer(layer)));
-    const captureLayers = () => [...Object.values(CAPTURE_PARTS).flatMap(([, layers]) => layers()),
-      ...[...watchMarkers.getLayers()]];
+    const hidesSome = () => Object.values(view.shown).includes(false) || view.others === 'masquées';
+    const viewHides = layer =>
+      Object.entries(MAP_PARTS).some(([key, [, layers]]) => !view.shown[key] && layers().includes(layer)) ||
+      (view.others === 'masquées' && otherLegLayer(layer));
+    const partLayers = () => [...Object.values(MAP_PARTS).flatMap(([, layers]) => layers()), ...watchMarkers.getLayers()];
 
     map.on('layeradd', ({ layer }) => {
-      if (!capture.on) return;
+      if (!hidesSome()) return;
       // Judged once the drawing that added it is over: a point of vigilance knows its marker only then.
       queueMicrotask(() => {
-        if (!captureHides(layer) || !map.hasLayer(layer)) return;
-        capture.kept.add(layer);
+        if (!viewHides(layer) || !map.hasLayer(layer)) return;
+        hiddenLayers.add(layer);
         map.removeLayer(layer);
       });
     });
+
+    // The bar on the map's right, one button a part, its name on hover (written beside it on a phone, which has no
+    // hover); folded, the eye alone, with a dot while something is hidden.
+    const toolSvg = body => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" ` +
+      `stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+    const TOOL_ROUTE = 'M2.5 16 8 8.5l4 3.5 5.5-8.5';
+    const MAP_TOOLS = [
+      ['auto', toolSvg(`<path d="${TOOL_ROUTE}" stroke="${ROUTE_COLOR}" stroke-width="2.6"/>`)],
+      ['manual', toolSvg(`<path d="${TOOL_ROUTE}" stroke="${TRIAL_COLOR}" stroke-width="2.2"/>` + [[8, 8.5], [12, 12]].map(([x, y]) =>
+        `<circle cx="${x}" cy="${y}" r="2" fill="#fff" stroke="${TRIAL_COLOR}" stroke-width="1.5"/>`).join(''))],
+      ['numbers', toolSvg(`<circle cx="10" cy="10" r="8" fill="#fff" stroke="${ROUTE_COLOR}" stroke-width="1.5"/><text x="10" y="13" ` +
+        `text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="${ROUTE_COLOR}">07</text>`)],
+      ['ranges', toolSvg(`<path d="M2.5 15C6 6 12 4 17.5 5M2.5 15c5-1 11-3 15-10" stroke="${ROUTE_COLOR}" stroke-width="1.6" ` +
+        `stroke-dasharray="3 2.2"/>`)],
+      null,
+      ['wind', sailIconSvg('reachStarboard', ROUTE_COLOR, 0, 20).replace('viewBox="-18 -18 36 36"', 'viewBox="-13 -13 26 26"')],
+      ['currents', toolSvg(`<circle cx="10" cy="10" r="8.2" fill="#fff" stroke="${ROUTE_COLOR}" stroke-width="1.6"/>` +
+        `<path d="M6 14 14 6" stroke="#111" stroke-width="1.6"/><path d="M15 5 9.6 6.4 13.6 10.4Z" fill="#111"/>`)],
+      ['tide', toolSvg(`<rect x="6.5" y="2" width="7" height="16" rx="2.5" fill="#fff" stroke="${cssColor('--tide')}" stroke-width="1.5"/>` +
+        `<rect x="8" y="10" width="4" height="6.5" rx="1" fill="${cssColor('--tide')}"/>`)],
+      null,
+      ['stops', toolSvg(`<path d="M3 13 6 4.5l9-1 2.5 8-6.5 5z" stroke="${cssColor('--zone')}" stroke-width="1.5" stroke-dasharray="2.6 2"/>` +
+        `<circle cx="9.5" cy="10" r="3.2" fill="${ROUTE_COLOR}"/>`)],
+      ['names', toolSvg(`<text x="10" y="14.5" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" ` +
+        `fill="#1d2b3a">Aa</text>`), 'Noms des ports'],
+      ['watch', watchMarkHtml({ type: 'Autre', level: 'Attention', recheck: false }, 20)],
+      null,
+      ['boat', BOAT_SVG.replace('width="26" height="26"', 'width="20" height="20"')],
+      ['reach', toolSvg(REACH_PARTS.map(({ part, colour, ink }) =>
+        `<circle cx="10" cy="10" r="${2.5 + 6.5 * part}" fill="${colour}" stroke="${ink}" stroke-width="0.8"/>`).join('')), 'Rayon d\'action'],
+      null,
+      ['others', toolSvg(`<path d="M2.5 16 7 11.5M13 7l4.5-4.5" stroke="${ROUTE_COLOR}" stroke-width="2.4" opacity="0.35"/>` +
+        `<path d="M7 11.5 13 7" stroke="${ROUTE_COLOR}" stroke-width="2.8"/>`), 'Autres étapes, quand une étape est montrée'],
+      ['legend', toolSvg(`<rect x="2.5" y="3" width="15" height="14" rx="2" fill="#fff" stroke="#1d2b3a" stroke-width="1.3"/>` +
+        `<path d="M5 7.5h3M5 12.5h3" stroke="${ROUTE_COLOR}" stroke-width="2"/><path d="M10 7.5h5M10 12.5h5" stroke="#8795a3" stroke-width="1.3"/>`), 'Légende'],
+    ];
+    const TOOLS_EYE = toolSvg('<path d="M1.5 10s3.2-5.5 8.5-5.5 8.5 5.5 8.5 5.5-3.2 5.5-8.5 5.5S1.5 10 1.5 10z" stroke="#1d2b3a" ' +
+      'stroke-width="1.6"/><circle cx="10" cy="10" r="2.6" fill="#1d2b3a"/>');
+    const toolShown = key => (key in MAP_PARTS ? view.shown[key] : key === 'reach' ? reachToggle.checked
+      : key === 'others' ? view.others === 'estompées' : view[key]);
+
+    const mapTools = L.control({ position: 'topright' });
+    mapTools.onAdd = () => {
+      const box = L.DomUtil.create('div', 'map-tools');
+      const button = (tool, svg, label, state) => `<button type="button" data-tool="${tool}" ${state} aria-label="${escapeHtml(label)}">` +
+        `${svg}<span class="tool-label">${escapeHtml(label)}</span></button>`;
+      box.innerHTML = button('fold', TOOLS_EYE, 'Ce que montre la carte', 'class="tools-head" aria-expanded="true"') +
+        `<div class="tools-list">${MAP_TOOLS.map(tool => (tool ? button(tool[0], tool[1], tool[2] ?? MAP_PARTS[tool[0]][0], 'aria-pressed="true"')
+          : '<hr>')).join('')}</div><div class="tools-tip" hidden></div>`;
+      const tip = box.querySelector('.tools-tip');
+      box.addEventListener('click', event => {
+        const tool = event.target.closest('button')?.dataset.tool;
+        if (!tool) return;
+        if (tool === 'fold') view.folded = !view.folded;
+        else if (tool === 'reach') {
+          reachToggle.checked = !reachToggle.checked;
+          reachToggle.dispatchEvent(new Event('change'));
+        } else if (tool in MAP_PARTS) view.shown[tool] = !view.shown[tool];
+        else if (tool === 'others') view.others = view.others === 'masquées' ? 'estompées' : 'masquées';
+        else view[tool] = !view[tool];
+        applyView();
+        keepView();
+      });
+      box.addEventListener('pointerover', event => {
+        const over = event.target.closest('button');
+        if (!over) return;
+        const at = over.getBoundingClientRect();
+        tip.textContent = over.getAttribute('aria-label');
+        tip.style.top = `${at.top - box.getBoundingClientRect().top + at.height / 2}px`;
+        tip.hidden = false;
+      });
+      box.addEventListener('pointerleave', () => { tip.hidden = true; });
+      L.DomEvent.disableClickPropagation(box);
+      L.DomEvent.disableScrollPropagation(box);
+      return box;
+    };
+    mapTools.addTo(map);
+
+    // The list scrolls when the map is too short for it, above the layers' button.
+    function fitMapTools() {
+      const list = mapTools.getContainer().querySelector('.tools-list');
+      list.style.maxHeight = `${Math.max(90, map.getSize().y - list.getBoundingClientRect().top + map.getContainer().getBoundingClientRect().top - 70)}px`;
+    }
+    map.on('resize', fitMapTools);
+
+    function markMapTools() {
+      const box = mapTools.getContainer();
+      box.classList.toggle('folded', view.folded);
+      box.classList.toggle('some-hidden', hidesSome() || !view.names || !view.legend);
+      box.querySelector('.tools-head').setAttribute('aria-expanded', String(!view.folded));
+      box.querySelectorAll('[data-tool]:not(.tools-head)').forEach(one => one.setAttribute('aria-pressed', String(toolShown(one.dataset.tool))));
+      fitMapTools();
+    }
+    reachToggle.addEventListener('change', markMapTools);
 
     // The scale in nautical miles, at the middle of the map: the length of a round number of miles.
     const scaleControl = L.control({ position: 'bottomleft' });
@@ -4428,23 +4688,23 @@
     }
     window.addEventListener('resize', () => capture.on && sizeCaptureMap());
 
-    function applyCapture() {
-      const layers = captureLayers();
+    function applyView() {
+      const layers = partLayers();
       for (const layer of layers) {
-        if (captureHides(layer) && map.hasLayer(layer)) {
-          capture.kept.add(layer);
+        if (viewHides(layer) && map.hasLayer(layer)) {
+          hiddenLayers.add(layer);
           map.removeLayer(layer);
         }
       }
-      for (const layer of [...capture.kept]) {
-        if (captureHides(layer)) continue;
-        capture.kept.delete(layer);
+      for (const layer of [...hiddenLayers]) {
+        if (viewHides(layer)) continue;
+        hiddenLayers.delete(layer);
         // A layer the map has replaced or dropped meanwhile stays out.
         if (layers.includes(layer)) map.addLayer(layer);
       }
       const container = map.getContainer();
-      container.classList.toggle('cap-no-names', capture.on && !capture.names);
-      container.classList.toggle('cap-no-legend', capture.on && !capture.legend);
+      container.classList.toggle('hide-names', !view.names);
+      container.classList.toggle('hide-legend', !view.legend);
       container.classList.toggle('cap-no-controls', capture.on && !capture.controls);
       if (capture.on && capture.scale) {
         scaleControl.addTo(map);
@@ -4459,6 +4719,7 @@
         titleControl.remove();
       }
       sizeCaptureMap();
+      markMapTools();
     }
 
     function captureTitle() {
@@ -4478,7 +4739,7 @@
       capturePanel.innerHTML = `<h2>Capture de la carte</h2>` +
         `<div class="actions capture-actions"><button type="button" class="capture-shoot">Capturer…</button>` +
         `<button type="button" class="capture-close">Fermer la capture</button></div><div class="capture-status small"></div>` +
-        `<p class="small">Cocher ce qui doit figurer : la carte montre tout de suite l'image. Elle se déplace et se zoome ` +
+        `<p class="small">Cocher ce qui doit figurer, à partir de ce que la carte montrait : elle montre tout de suite l'image. Elle se déplace et se zoome ` +
         `comme d'habitude, et un onglet d'étape montre l'étape. « Capturer… » : le navigateur demande de partager cet ` +
         `onglet, l'accepter ; l'image s'ouvre dans une nouvelle fenêtre, où on la recadre avant de la télécharger ou de ` +
         `la copier. Échap ou « Fermer la capture » rend la carte telle qu'elle était.</p>` +
@@ -4493,19 +4754,21 @@
         check('depthColours', 'Profondeurs EMODnet en couleurs', map.hasLayer(DEPTH_COLOURS)) +
         check('depthLines', 'Courbes de profondeur', map.hasLayer(DEPTH_LINES)) + `</fieldset>` +
         `<fieldset><legend>Voyage</legend>` +
-        Object.entries(CAPTURE_PARTS).filter(([key]) => key !== 'boat').map(([key, [label]]) => check(key, label, capture.shown[key])).join('') +
-        check('names', 'Noms des ports', capture.names) +
+        Object.entries(MAP_PARTS).filter(([key]) => key !== 'boat').map(([key, [label]]) => check(key, label, view.shown[key])).join('') +
+        check('names', 'Noms des ports', view.names) +
         `<label>Autres étapes, quand une étape est montrée <select data-capture="others">${['estompées', 'masquées'].map(choice =>
-          `<option${choice === capture.others ? ' selected' : ''}>${choice}</option>`).join('')}</select></label></fieldset>` +
-        `<fieldset><legend>Frise</legend>` + check('boat', CAPTURE_PARTS.boat[0], capture.shown.boat) +
-        check('reach', 'Rayon d\'une journée', reachToggle.checked) +
+          `<option${choice === view.others ? ' selected' : ''}>${choice}</option>`).join('')}</select></label></fieldset>` +
+        `<fieldset><legend>Frise</legend>` + check('boat', MAP_PARTS.boat[0], view.shown.boat) +
+        check('reach', 'Rayon d\'action (6, 12 et 24 h)', reachToggle.checked) +
         check('timeline', 'La frise elle-même, sous la carte, dans le cadrage', capture.timeline) + `</fieldset>` +
-        `<fieldset><legend>Habillage</legend>` + check('legend', 'Légende', capture.legend) +
+        `<fieldset><legend>Habillage</legend>` + check('legend', 'Légende', view.legend) +
         check('scale', 'Échelle en milles', capture.scale) + check('controls', 'Boutons de zoom et des fonds', capture.controls) +
         `<p class="small">Les crédits des fonds restent : leurs licences le demandent.</p></fieldset>`;
       capturePanel.querySelectorAll('[data-capture]').forEach(input => input.addEventListener(input.type === 'text' ? 'input' : 'change', () => {
         const key = input.dataset.capture;
-        if (key in CAPTURE_PARTS) capture.shown[key] = input.checked;
+        if (key in MAP_PARTS) view.shown[key] = input.checked;
+        else if (key === 'names' || key === 'legend') view[key] = input.checked;
+        else if (key === 'others') view.others = input.value;
         else if (key === 'base') Object.entries(BASE_MAPS).forEach(([name, layer]) => (name === input.value ? map.addLayer(layer) : map.removeLayer(layer)));
         else if (key === 'seamarks' || key === 'depthColours' || key === 'depthLines') {
           const layer = { seamarks: SEAMARKS, depthColours: DEPTH_COLOURS, depthLines: DEPTH_LINES }[key];
@@ -4514,12 +4777,12 @@
         } else if (key === 'reach') {
           reachToggle.checked = input.checked;
           reachToggle.dispatchEvent(new Event('change'));
-        } else if (key === 'format' || key === 'others' || key === 'title') {
+        } else if (key === 'format' || key === 'title') {
           capture[key] = input.value;
         } else {
           capture[key] = input.checked;
         }
-        applyCapture();
+        applyView();
       }));
       // Each part ticked or unticked at once, one box after the other as if clicked.
       capturePanel.querySelectorAll('fieldset').forEach(fieldset => {
@@ -4547,18 +4810,26 @@
       closeCandidate();
       if (stopPlacing?.number) cancelStopPlacing();
       capture.on = true;
+      capture.before = { ...structuredClone(view), reach: reachToggle.checked };
       capture.title ||= captureTitle();
       bar.querySelector('.capture-open').textContent = 'Fermer la capture';
       document.documentElement.classList.add('capturing');
       capturePanel.hidden = false;
       showCapturePanel();
-      applyCapture();
+      applyView();
     }
 
+    // The map as it was before the capture: what the capture's ticks changed is not kept.
     function closeCapture() {
       capture.on = false;
+      const { reach, ...before } = capture.before;
+      Object.assign(view, before);
+      if (reachToggle.checked !== reach) {
+        reachToggle.checked = reach;
+        reachToggle.dispatchEvent(new Event('change'));
+      }
       bar.querySelector('.capture-open').textContent = 'Capture…';
-      applyCapture();
+      applyView();
       document.documentElement.classList.remove('capturing');
       capturePanel.hidden = true;
       capturePanel.innerHTML = '';
@@ -4621,6 +4892,13 @@
     });
 
     async function start() {
+      const keptView = await storeGet(VIEW_KEY);
+      if (keptView && typeof keptView === 'object') {
+        Object.keys(MAP_PARTS).forEach(key => typeof keptView.shown?.[key] === 'boolean' && (view.shown[key] = keptView.shown[key]));
+        ['names', 'legend', 'folded'].forEach(key => typeof keptView[key] === 'boolean' && (view[key] = keptView[key]));
+        if (keptView.others === 'masquées') view.others = 'masquées';
+      }
+      applyView();
       if (SITE_FILE_URL) {
         try {
           const response = await fetch(SITE_FILE_URL, { cache: 'no-store' });
