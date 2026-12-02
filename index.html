@@ -25,7 +25,10 @@
   <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"
           integrity="sha384-oiKvfHOCwLd5BVeyS4Zc1WW9KNRFXyXCkijYVrNbvw6BzoPFC+HiHzZi8FlRAvQ3" crossorigin="anonymous"></script>
   <style>
-    :root { --route: #1d4e89; --trial: #a855f7; --trial-text: #7d3c98; --trial-land: #c0392b; --line: #d6dde6; --watch: #a8730c; --watch-text: #7a5205; --watch-danger: #d32f2f; --watch-warning: #fbc02d; --watch-info: #1565c0; --watch-ink: #1a1a1a; --isobath: #37474f; --isobath-5: #003c30; --isobath-10: #1f7f75; --isobath-20: #5fb3a8; --zone: #2e7d32; --zone-text: #1b5e20; }
+    :root { --route: #1d4e89; --trial: #a855f7; --trial-text: #7d3c98; --trial-land: #c0392b; --line: #d6dde6; --watch: #a8730c; --watch-text: #7a5205; --watch-danger: #d32f2f; --watch-warning: #fbc02d; --watch-info: #1565c0; --watch-ink: #1a1a1a; --isobath: #37474f; --isobath-5: #003c30; --isobath-10: #1f7f75; --isobath-20: #5fb3a8; --zone: #2e7d32; --zone-text: #1b5e20;
+      /* The points of sail along a route: orange where the boat beats, never the warnings' yellow. The grey is light
+         air on purpose, neither of the three. */
+      --close-hauled: #e8590c; --reaching: #0ca678; --running: #4dabf7; --light-air: #6c757d; }
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; color: #1d2b3a; }
     button { font: inherit; }
@@ -229,6 +232,9 @@
     .legend [hidden] { display: none; }
     .legend .isobath-legend { flex-wrap: wrap; gap: 4px 10px; }
     .legend .isobath-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .legend .allure-legend { flex-wrap: wrap; gap: 2px 8px; }
+    .legend .allure-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .legend .allure-legend i { display: inline-block; width: 16px; height: 6px; border-radius: 3px; }
     .legend .isobath-legend svg { width: 20px; }
     .port-label { padding: 0 4px; border: none; background: none; box-shadow: none; color: #1d2b3a; font-weight: 600; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
     .port-label::before { display: none; }
@@ -341,6 +347,13 @@
     const cssColor = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const ROUTE_COLOR = cssColor('--route');
     const TRIAL_COLOR = cssColor('--trial');
+    // The points of sail along a route, in the order of a point's shares (route-wind.js, POINTS_OF_SAIL).
+    const SAIL_LOOK = {
+      close: { color: cssColor('--close-hauled'), name: 'près' },
+      reach: { color: cssColor('--reaching'), name: 'travers' },
+      run: { color: cssColor('--running'), name: 'portant' },
+      light: { color: cssColor('--light-air'), name: 'petit temps' },
+    };
     const METERS_PER_NM = 1852;
 
     // A point of vigilance's level draws its marker as the usual sign: a red triangle for a danger,
@@ -469,6 +482,7 @@
     const legHighlight = L.polyline([], { color: '#fff', weight: 8, opacity: 0.9, interactive: false });
     const drawn = L.layerGroup().addTo(map);
     const statsPoints = L.layerGroup();
+    const allureLayer = L.layerGroup();
     // A message shown or closed above the map changes its height: Leaflet has to be told.
     new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('map'));
 
@@ -484,6 +498,9 @@
         `<div><svg viewBox="0 0 28 12"><circle class="port" cx="14" cy="6" r="5"/></svg>Escale fixe (cliquer : ses dates)</div>` +
         `<div class="zone-legend" hidden><svg viewBox="0 0 28 12"><rect x="2" y="1" width="24" height="10" fill="none" stroke="${cssColor('--zone')}" ` +
         `stroke-width="2" stroke-dasharray="4 3"/></svg>Zone d'escale, sa référence en blanc, ses candidats P, M, ⚓</div>` +
+        `<div class="allure-legend" hidden>Liseré : l'allure la plus fréquente, par tronçon. ` +
+        POINTS_OF_SAIL.map(key => `<span><i style="background:${SAIL_LOOK[key].color}"></i>${SAIL_LOOK[key].name}</span>`).join('') +
+        `</div>` +
         `<div class="watch-legend" hidden>${WATCH_LEVELS.map(level =>
           `<span>${watchMarkHtml({ type: 'Autre', level, recheck: false }, 16)}${level}</span>`).join('')}</div>` +
         `<div class="watch-legend" hidden>Points de vigilance : cliquer pour le détail ; « ? », à revérifier</div>` +
@@ -953,6 +970,7 @@
       shownRoute = null;
       legHighlight.remove();
       statsPoints.remove();
+      hideAllures();
       currentMarkers.clearLayers();
       rangeLayer.clearLayers();
       osmLayer.clearLayers();
@@ -1370,6 +1388,12 @@
         `Vagues : la hauteur probable au large, une fois la mer formée ; moins haute près de terre ou quand le vent ` +
         `vient de se lever, plus creuse quand le vent s'oppose au courant. D'après l'échelle de l'Organisation ` +
         `météorologique mondiale.`,
+      allures: () => `Le vent de chaque point (les ronds blancs), toutes ses heures de ${windStats.years[0]} à ${windStats.years[1]} ` +
+        `aux dates de l'étape, classé par rapport au cap du parcours à cet endroit : près sous ${windStats.thresholds.closeHauledDeg}° ` +
+        `du cap, portant au-delà de ${windStats.thresholds.runningDeg}°, travers entre les deux, petit temps sous ` +
+        `${windStats.thresholds.lightKn} nd quelle que soit sa direction. Le tronçon que représente le point prend la couleur ` +
+        `de l'allure la plus fréquente ; une couleur ne dit pas que les autres allures manquent : le survol d'un rond blanc donne les quatre parts. ` +
+        `Des statistiques sur des années passées, pas une prévision.`,
       roses: () => `Chaque heure, la direction du vent est prise par rapport au cap du parcours à ce point : un vent du ` +
         `nord vient de l'avant quand le bateau monte au nord. Un pétale n'est donc pas un point : il réunit toutes les ` +
         `heures, de tous les points, où le vent venait de cette direction. Chaque point pèse pour les milles qu'il représente.`,
@@ -1508,6 +1532,36 @@
         renderWindBlock(shownRoute);
       }
       if (event.target.closest('.wind-all-start')) windAll();
+      if (event.target.closest('.wind-allures') && shownRoute) {
+        // Computed again from the hours this browser kept; a failure (offline, Open-Meteo's quota) gives
+        // the former wind back rather than losing it.
+        const route = shownRoute;
+        const auto = route.auto.stats;
+        if (auto && !auto.pointShares) {
+          const key = autoKey(route);
+          Object.assign(route.auto, { stats: null, windFor: null });
+          autoWinds.delete(key);
+          autoWind(route)?.promise?.then(() => {
+            const current = routeWithKey(key);
+            if (autoWinds.get(key).error && current && !current.auto.stats) {
+              autoWinds.delete(key);
+              Object.assign(current.auto, { stats: auto, windFor: key });
+              if (shownRoute === current) renderWindBlock(current);
+            }
+          });
+        }
+        const key = manualKey(route);
+        const manual = manualWinds.get(key)?.stats;
+        if (manual && !manual.pointShares) {
+          manualWinds.delete(key);
+          manualWind(route)?.promise?.then(() => {
+            const entry = manualWinds.get(key);
+            if (entry.error) Object.assign(entry, { stats: manual, error: null });
+            if (shownRoute && manualKey(shownRoute) === key) renderWindBlock(shownRoute);
+          });
+        }
+        renderWindBlock(route);
+      }
     });
 
     function manualProgressHtml(entry) {
@@ -1586,7 +1640,7 @@
       if (!manualWinds.has(key) || manualWinds.get(key).error) {
         const entry = { done: 0, total: 0, pause: 0, stats: null, error: null };
         manualWinds.set(key, entry);
-        routeWindStats(trial.path, route.leg, windStats, {
+        entry.promise = routeWindStats(trial.path, route.leg, windStats, {
           onProgress: (done, total, pause) => {
             Object.assign(entry, { done, total, pause: pause ?? 0 });
             refreshWind(route, key);
@@ -1620,11 +1674,32 @@
       if (figures) figures.innerHTML = trialFigures(route);
     }
 
+    // Each route of the leg whose wind has its points of sail, with the path it was computed on and
+    // the miles each of its points stands for.
+    const sailedRoutes = route => routeList(route).filter(one => one.stats?.pointShares).map(one => {
+      const path = one.manual ? trials.get(legKey(route)).path : route.auto.path;
+      const total = path.slice(1).reduce((sum, to, i) => sum + greatCircleNm(path[i], to), 0);
+      return { one, path, step: total / one.stats.pointShares.length };
+    });
+
+    // The wind's points, ringed in their route's colour; hovered, a point gives its points of sail. The
+    // coloured edge itself cannot take the hover: the route line over it catches the pointer 8 px around.
     function drawStatsPoints(route) {
       statsPoints.clearLayers();
-      routeList(route).forEach(one => one.stats?.points.forEach(([lat, lon]) => L.circleMarker([lat, lon], {
-        radius: 5, color: one.manual ? TRIAL_COLOR : ROUTE_COLOR, weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false,
-      }).addTo(statsPoints)));
+      const steps = new Map(sailedRoutes(route).map(({ one, step }) => [one.manual, step]));
+      routeList(route).forEach(one => one.stats?.points.forEach(([lat, lon], i) => {
+        const marker = L.circleMarker([lat, lon], {
+          radius: 5, color: one.manual ? TRIAL_COLOR : ROUTE_COLOR, weight: 2, fillColor: '#fff', fillOpacity: 1,
+          interactive: steps.has(one.manual),
+        }).addTo(statsPoints);
+        if (!steps.has(one.manual)) return;
+        const step = steps.get(one.manual);
+        const share = one.stats.pointShares[i];
+        marker.bindTooltip(`<b>${one.manual ? 'Parcours manuel' : 'Parcours auto'} · de ${Math.round(i * step)} à ` +
+          `${Math.round((i + 1) * step)} NM</b><br>` + POINTS_OF_SAIL.map((key, k) => `${SAIL_LOOK[key].name} ${tipPercent(share[k])}`).join(' · ') +
+          `<br><span class="small">Le vent de ${windStats.years[0]} à ${windStats.years[1]} aux dates de l'étape, par rapport au cap.</span>`,
+        { sticky: true });
+      }));
       statsPoints.addTo(map);
     }
 
@@ -1677,12 +1752,26 @@
         `<div class="roses"><div class="auto-column">${autoColumn}</div>` +
         (trial && trial.mode === ROUTE_MODES.sea ? `<div class="manual-column">${manualColumnHtml(route, peak)}</div>` : '') +
         `</div>` +
+        allureNoteHtml(route) +
         `<p class="period">Le vent du ${dayMonth(leg['Départ prévu'], -marginDays)} au ${dayMonth(leg['Arrivée prévue'], marginDays)}, ` +
         `chaque année de ${first} à ${last}${why('period')}<span>les dates de l'étape, ${marginDays} jours de marge de chaque côté</span></p>` +
         `<div class="scale-caption">Échelle de Beaufort${why('beaufort')}</div>` +
         speedScale() +
         paceHtml() +
         `<div class="wind-figures">${windTableHtml(route)}</div>`;
+    }
+
+    // Under the roses: what the coloured edge on the map is, or a button for a wind kept from before it.
+    function allureNoteHtml(route) {
+      const computed = routeList(route).filter(one => one.stats);
+      if (!computed.length) return '';
+      if (computed.every(one => one.stats.pointShares)) {
+        return `<div class="small">Sur la carte, le liseré de chaque parcours prend, tronçon par tronçon, la couleur de son allure ` +
+          `la plus fréquente : près, travers, portant ou petit temps. Survoler un rond blanc pour ses parts.${why('allures')}</div>`;
+      }
+      return `<div class="small">Ce vent a été calculé avant les allures le long du parcours. ` +
+        `<button type="button" class="wind-allures">Le recalculer</button> (sans rien redemander à Open-Meteo si ce navigateur ` +
+        `a gardé ses heures).</div>`;
     }
 
     function renderWindBlock(route) {
@@ -1692,6 +1781,35 @@
       listenPace(block);
       listenRoseTips(route);
       drawStatsPoints(route);
+      drawAllures(route);
+    }
+
+    // Along each route of the shown leg, its white edge coloured stretch by stretch with the point of
+    // sail most frequent there: where the boat beats, not only how often. Each stretch is the miles
+    // one of its wind's points stands for.
+    function drawAllures(route) {
+      allureLayer.clearLayers();
+      const sailed = sailedRoutes(route);
+      sailed.forEach(({ one, path, step }) => one.stats.pointShares.forEach((share, i) => {
+        const most = POINTS_OF_SAIL[share.indexOf(Math.max(...share))];
+        L.polyline(pathBetween(path, i * step, (i + 1) * step), { color: SAIL_LOOK[most].color, weight: 7, opacity: 0.95, interactive: false })
+          .addTo(allureLayer);
+      }));
+      if (!sailed.length) {
+        hideAllures();
+        return;
+      }
+      document.querySelector('.legend .allure-legend').hidden = false;
+      allureLayer.addTo(map);
+      allureLayer.eachLayer(layer => layer.bringToBack());
+      // Wider than the stretches, so that each keeps a white edge on any base map.
+      legHighlight.setStyle({ weight: 12 }).bringToBack();
+    }
+
+    function hideAllures() {
+      allureLayer.clearLayers().remove();
+      legHighlight.setStyle({ weight: 8 });
+      document.querySelector('.legend .allure-legend').hidden = true;
     }
 
     // Where a petal's wind comes from, seen from the boat, and the point of sail it means.

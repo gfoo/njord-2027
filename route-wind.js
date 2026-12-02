@@ -9,6 +9,8 @@ const ROUTE_WIND_RETRIES = 5;
 // The page's rose bands (weather.js, SPEED_BANDS), so that the rose around the boat reads like the others.
 const ROUTE_WIND_BANDS_KN = [11, 17, 28];
 const EARTH_RADIUS_NM = 3440.065;
+// The order of a point's shares of the time (`pointShares`): close-hauled, reaching, running, light air.
+const POINTS_OF_SAIL = ['close', 'reach', 'run', 'light'];
 
 const toRadians = degrees => degrees * Math.PI / 180;
 
@@ -42,6 +44,27 @@ function routeSamples(path, spacingNm, decimals = 1) {
     const at = [0, 1].map(k => Math.round((stretch.from[k] + (stretch.to[k] - stretch.from[k]) * t) * scale) / scale);
     return { at, course: initialBearing(stretch.from, stretch.to), weight: step, along: (i + 0.5) * step };
   });
+}
+
+// The part of a path between two distances from its start, measured as routeSamples measures them:
+// the miles one of its points stands for.
+function pathBetween(path, fromNm, toNm) {
+  const part = [];
+  let done = 0;
+  for (let i = 1; i < path.length && done <= toNm; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const length = greatCircleNm(a, b);
+    const at = nm => {
+      const t = length ? Math.min(1, Math.max(0, (nm - done) / length)) : 0;
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    };
+    if (done + length >= fromNm) {
+      if (!part.length) part.push(at(fromNm));
+      part.push(toNm < done + length ? at(toNm) : b);
+    }
+    done += length;
+  }
+  return part;
 }
 
 function shiftedDate(isoDate, year, days) {
@@ -105,9 +128,10 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
   const { years: [first, last], marginDays, spacingNm, thresholds: t } = settings;
   const points = routeSamples(path, spacingNm);
   const years = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  const jobs = years.flatMap(year => points.map(point => ({
+  const jobs = years.flatMap(year => points.map((point, pointIndex) => ({
     year,
     point,
+    pointIndex,
     start: shiftedDate(leg['Départ prévu'], year, -marginDays),
     end: shiftedDate(leg['Arrivée prévue'], year, marginDays),
   })));
@@ -137,7 +161,9 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
   const bySpeed = { close: bins(), reach: bins(), run: bins(), offBow: Array.from({ length: 90 }, bins) };
   // Each year by knot, for the worst of them: the boat's time and diesel change from one year to the next.
   const yearly = Object.fromEntries(years.map(year => [year, { close: bins(), reach: bins(), run: bins() }]));
-  jobs.forEach(({ year, point }, index) => {
+  // Each point on its own, so that the map can tell where along the route the boat is close-hauled.
+  const alongRoute = points.map(empty);
+  jobs.forEach(({ year, point, pointIndex }, index) => {
     const hours = results[index];
     const share = point.weight / hours.length;
     for (const [speed, direction] of hours) {
@@ -148,7 +174,7 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
       bySpeed[sail][knots] += share;
       yearly[year][sail][knots] += share;
       if (angle < 90) bySpeed.offBow[Math.floor(angle)][knots] += share;
-      for (const counts of [totals, byYear[year]]) {
+      for (const counts of [totals, byYear[year], alongRoute[pointIndex]]) {
         counts[kind] += share;
         counts.all += share;
         if (speed >= t.strongKn) counts.strong += share;
@@ -164,6 +190,7 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
   return {
     points: points.map(({ at, course }) => [...at, Math.round(course)]),
     shares: shares(totals),
+    pointShares: alongRoute.map(counts => POINTS_OF_SAIL.map(key => counts[key] / counts.all)),
     aroundBoat: aroundBoat.map(sector => sector.map(value => value / totals.all)),
     offBow: offBow.map(value => value / totals.all),
     byYear: Object.fromEntries(years.map(year => [year, shares(byYear[year])])),
