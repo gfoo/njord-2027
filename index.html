@@ -384,9 +384,24 @@
     .leg-edit { margin: 4px 0; }
     .leg-edit input[type="text"] { width: 40%; }
     .leg-edit input, .stop-box .s-name { font: inherit; font-size: 12px; }
-    .leg-note { display: block; margin: 4px 0 6px; }
-    .leg-note textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font: inherit; font-size: 12px; resize: vertical; }
-    .view-only .leg-note.empty { display: none; }
+    .leg-note { display: block; margin: 6px 0 8px; }
+    .leg-note .note-head { display: flex; align-items: center; gap: 8px; }
+    .leg-note .note-head button { padding: 1px 6px; font-size: 11px; }
+    .leg-note .notes-marks { display: inline-flex; gap: 4px; }
+    .leg-note textarea { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 2px; font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; }
+    .notes-view { margin-top: 3px; padding: 6px 10px; border-left: 3px solid var(--line); background: #f7f9fb; font-size: 13px; line-height: 1.45; cursor: text; }
+    .notes-view p { margin: 0 0 6px; }
+    .notes-view ul { margin: 0 0 6px; padding-left: 20px; }
+    .notes-view > :last-child { margin-bottom: 0; }
+    .notes-view .placeholder { color: #8795a3; font-style: italic; }
+    .view-only .leg-note.empty, .view-only .notes-edit { display: none; }
+    .view-only .notes-view { cursor: auto; }
+    .route-table { width: 100%; margin: 4px 0 8px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .route-table th { padding: 2px 4px; border-bottom: 1px solid var(--line); color: #5b6b7c; font-size: 11px; font-weight: 600; text-align: right; }
+    .route-table td { padding: 2px 4px; border-bottom: 1px solid #eef1f4; text-align: right; white-space: nowrap; }
+    .route-table th:nth-child(2), .route-table td:nth-child(2) { text-align: left; }
+    .route-table tbody tr { cursor: pointer; }
+    .route-table tbody tr:hover { background: #f2f5f9; }
     .plain-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
     .plain-actions button { padding: 4px 10px; border: 1px solid var(--route); border-radius: 3px; background: #fff; color: var(--route);
       font-size: 13px; cursor: pointer; }
@@ -1334,8 +1349,7 @@
         part('leg', `<div class="small leg-edit">Titre <input type="text" class="leg-title" value="${escapeHtml(leg['Zone / itinéraire'])}"> · ` +
         `du <input type="date" class="leg-start" value="${escapeHtml(leg['Départ prévu'])}"> ` +
         `au <input type="date" class="leg-end" value="${escapeHtml(leg['Arrivée prévue'])}"></div>` +
-        `<label class="small leg-note${leg.note?.trim() ? '' : ' empty'}">Notes <textarea class="leg-notes" rows="2" ` +
-        `placeholder="pourquoi ce parcours, ce qui est décidé, ce qui reste à voir">${escapeHtml(leg.note ?? '')}</textarea></label>` +
+        `<div class="leg-note${leg.note?.trim() ? '' : ' empty'}"></div>` +
         `<div class="small leg-distances">${legDistances(route)}</div>` +
         `<div class="small delay">Retard au départ, pour simuler : <input type="number" class="delay-days" min="0" max="30" ` +
         `step="0.5" value="${delays.get(legKey(route)) ?? 0}"> j${why('delay')}<div class="delay-figures"></div></div>` +
@@ -1350,7 +1364,7 @@
           : route.auto.pending ? `<div class="small">Parcours auto en calcul par la mer…</div>` : '') +
         `<div class="small leg-worst">${legWorstHtml(route)}</div>`) +
         part('stops', `<div class="stops"></div>`) +
-        part('trial', `<div class="trial"></div>`) +
+        part('trial', `<div class="route-points"></div><div class="trial"></div>`) +
         part('wind', `<div class="wind-block"></div>` +
           `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`) +
         part('tide', `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="small tide-key" hidden>PM : pleine mer · BM : basse ` +
@@ -2100,6 +2114,7 @@
           // Until now the passages were joined in straight lines: the lengths shown change too.
           trials.forEach((trial, key) => placePassages(legRoutes.get(key), trial.points, trial.mode));
           legRoutes.forEach(route => route.auto.pending && computeAutoRoute(route));
+          showTrialPanel();
           drawFileLabel();
           updateFigures();
           scheduleTimeline();
@@ -3152,10 +3167,75 @@
         `(${Math.round(route.auto.nm)} NM) ; ses durées et sa marge sont dans le tableau de l'onglet « Vent ».`;
     }
 
+    // A position as charts write it: degrees and minutes to a tenth.
+    function chartPosition({ lat, lng }) {
+      const part = (value, width, plus, minus) => {
+        const minutes = Math.round(Math.abs(value) * 600) / 10;
+        const degrees = Math.floor(minutes / 60);
+        return `${String(degrees).padStart(width, '0')}° ${(minutes - degrees * 60).toFixed(1).replace('.', ',').padStart(4, '0')}′ ` +
+          `${value < 0 ? minus : plus}`;
+      };
+      return `${part(lat, 2, 'N', 'S')} ${part(lng, 3, 'E', 'W')}`;
+    }
+
+    // The rhumb line's course from a to b, true: the one held on a Mercator chart.
+    function rhumbCourse(a, b) {
+      const psi = lat => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+      let dLon = ((b.lng - a.lng) * Math.PI) / 180;
+      if (Math.abs(dLon) > Math.PI) dLon -= Math.sign(dLon) * 2 * Math.PI;
+      return ((Math.atan2(dLon, psi(b.lat) - psi(a.lat)) * 180) / Math.PI + 360) % 360;
+    }
+
+    // A route's turning points: position, course and distance to the next, miles from the start; for a manual route, the
+    // passages placed by hand marked among them. A row clicked shows its point on the map.
+    function routeTableHtml(path, passages = []) {
+      const nm = value => value.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const points = path.map(point => L.latLng(point));
+      let done = 0;
+      const rows = points.map((at, i) => {
+        const next = points[i + 1];
+        const leg = next ? map.distance(at, next) / METERS_PER_NM : 0;
+        const passage = passages.findIndex(one => Math.abs(one.lat - at.lat) < 1e-5 && Math.abs(one.lng - at.lng) < 1e-5);
+        const row = `<tr data-point="${i}"><td>${i + 1}</td><td>${chartPosition(at)}</td>` +
+          (passages.length ? `<td>${passage < 0 ? '' : `P${passage + 1}`}</td>` : '') +
+          (next ? `<td>${String(Math.round(rhumbCourse(at, next)) % 360).padStart(3, '0')}°</td><td>${nm(leg)}</td>` : '<td></td><td></td>') +
+          `<td>${nm(done)}</td></tr>`;
+        done += leg;
+        return row;
+      });
+      return `<table class="route-table"><thead><tr><th>Point</th><th>Position</th>${passages.length ? '<th>Passage</th>' : ''}` +
+        `<th>Route vraie</th><th>Jusqu'au suivant (NM)</th><th>Depuis le départ (NM)</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    }
+
+    function listenRouteTable(box, path, name) {
+      box.querySelectorAll('.route-table tr[data-point]').forEach(row => row.addEventListener('click', () => {
+        const at = L.latLng(path[Number(row.dataset.point)]);
+        map.panTo(at);
+        L.popup().setLatLng(at).setContent(`Point ${Number(row.dataset.point) + 1} du ${name}<br>${chartPosition(at)}`).openOn(map);
+      }));
+    }
+
+    // A manual route by sea is drawn straight between its passages until the coast is loaded: no points before.
+    const trialByLand = trial => !coast && trial.mode !== ROUTE_MODES.straight;
+
+    // The « Parcours » tab begins with the auto route's points; the manual route's follow in its own block.
+    function showRoutePoints(route) {
+      const box = side.querySelector('.route-points');
+      if (!box || shownRoute !== route) return;
+      const ready = !route.auto.pending && route.path?.length > 1;
+      box.innerHTML = `<h3>Parcours auto${ready ? ` · ${Math.round(route.auto.nm)} NM` : ''}</h3>` + (ready
+        ? `<div class="small">Ses points tournants, au dixième de minute ; la route vraie est celle que l'on tient sur une carte ` +
+          `marine (loxodromie). Une aide pour préparer, à reprendre sur la carte marine, pas une route à suivre.</div>` +
+          routeTableHtml(route.path)
+        : `<div class="small">En calcul par la mer…</div>`);
+      if (ready) listenRouteTable(box, route.path, 'parcours auto');
+    }
+
     function showTrialPanel() {
       const box = side.querySelector('.trial');
       const route = shownRoute;
       if (!box || !route) return;
+      showRoutePoints(route);
       const points = trials.get(legKey(route))?.points ?? [];
       const isEditing = editing === route;
       if (!isEditing && !points.length) {
@@ -3172,7 +3252,9 @@
             : '') +
           `<div class="figures">${trialFigures(route)}</div>` +
           (trialMessage ? `<div class="warning">${escapeHtml(trialMessage)}</div>` : '') +
-          (points.length ? `<ol>${points.map(({ lat, lng }) => `<li>${lat.toFixed(4)}, ${lng.toFixed(4)}</li>`).join('')}</ol>` : '') +
+          (points.length && trialByLand(trials.get(legKey(route))) ? `<div class="small">Ses points : en calcul par la mer…</div>`
+            : points.length ? `<div class="small">Ses points tournants ; P1, P2… : les passages posés à la main.</div>` +
+              routeTableHtml(trials.get(legKey(route)).path, points) : '') +
           `<div class="small save-note">Il entre dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` +
           `<div class="actions">` +
           (isEditing
@@ -3181,6 +3263,7 @@
           (points.length ? `<button type="button" class="clear">Supprimer le parcours manuel</button>` : '') +
           `</div>`;
       }
+      if (points.length && !trialByLand(trials.get(legKey(route)))) listenRouteTable(box, trials.get(legKey(route)).path, 'parcours manuel');
       box.querySelector('.edit')?.addEventListener('click', () => startEditing(route));
       box.querySelector('.done')?.addEventListener('click', stopEditing);
       box.querySelector('.clear')?.addEventListener('click', () => setPassages(route, []));
@@ -4421,10 +4504,123 @@
       };
       side.querySelector('.leg-start').addEventListener('change', dates);
       side.querySelector('.leg-end').addEventListener('change', dates);
-      side.querySelector('.leg-notes').addEventListener('input', event => {
-        leg.note = event.target.value;
+      showLegNotes(route);
+    }
+
+    // A leg's notes as typed, set out: a blank line parts paragraphs, a line beginning « - » is an item of a list, « 1. »
+    // of a numbered one, **…** is bold, [text](address) a link and an address alone too. The file keeps the text as typed.
+    function notesHtml(text) {
+      const link = (address, label) => `<a href="${escapeHtml(address)}" title="${escapeHtml(address)}" target="_blank" ` +
+        `rel="noopener">${label} ↗</a>`;
+      const host = address => {
+        try {
+          return new URL(address).hostname.replace(/^www\./, '');
+        } catch {
+          return address;
+        }
+      };
+      const inline = line => line.split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/\S+)/g).map((piece, i) => {
+        if (!(i % 2)) return escapeHtml(piece).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+        const named = piece.match(/^\[([^\]]+)\]\((.+)\)$/);
+        return named ? link(named[2], escapeHtml(named[1]).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')) : link(piece, escapeHtml(host(piece)));
+      }).join('');
+      const blocks = [];
+      let lines = [];
+      let items = [];
+      let kind = null;
+      const close = () => {
+        if (lines.length) blocks.push(`<p>${lines.join('<br>')}</p>`);
+        if (items.length) blocks.push(`<${kind}>${items.map(item => `<li>${item}</li>`).join('')}</${kind}>`);
+        lines = [];
+        items = [];
+        kind = null;
+      };
+      for (const line of (text ?? '').split('\n')) {
+        const bullet = line.match(/^\s*[-•]\s+(.*)$/);
+        const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+        const itemKind = bullet ? 'ul' : numbered ? 'ol' : null;
+        if (!line.trim() || (itemKind && (lines.length || (kind && kind !== itemKind))) || (!itemKind && items.length)) close();
+        if (itemKind) {
+          kind = itemKind;
+          items.push(inline((bullet ?? numbered)[1]));
+        } else if (line.trim()) {
+          lines.push(inline(line));
+        }
+      }
+      close();
+      return blocks.join('');
+    }
+
+    // The notes shown set out, a click to write them in a larger field with two marks, « Terminer » to see them again.
+    function showLegNotes(route, writing = false) {
+      const box = side.querySelector('.leg-note');
+      if (!box || shownRoute !== route) return;
+      const { leg } = route;
+      box.classList.toggle('empty', !leg.note?.trim());
+      if (!writing || phoneQuery.matches) {
+        box.innerHTML = `<div class="small note-head">Notes <button type="button" class="notes-edit">Modifier les notes</button></div>` +
+          `<div class="notes-view">${notesHtml(leg.note) || '<span class="placeholder">pourquoi ce parcours, ce qui est décidé, ce qui ' +
+            'reste à voir</span>'}</div>`;
+        const write = () => showLegNotes(route, true);
+        box.querySelector('.notes-edit').addEventListener('click', write);
+        box.querySelector('.notes-view').addEventListener('click', event => {
+          if (!event.target.closest('a') && !phoneQuery.matches) write();
+        });
+        return;
+      }
+      box.innerHTML = `<div class="small note-head">Notes <span class="notes-marks"><button type="button" data-mark="bold" ` +
+        `title="Gras : **texte**"><b>G</b></button><button type="button" data-mark="list" title="Liste : une ligne qui commence par « - »">` +
+        `• Liste</button><button type="button" data-mark="numbered" title="Liste numérotée : « 1. », « 2. »…">1. Liste</button>` +
+        `<button type="button" data-mark="link" title="Lien : [texte](adresse)">Lien</button></span></div>` +
+        `<textarea class="leg-notes" rows="10" placeholder="pourquoi ce parcours, ce qui est décidé, ` +
+        `ce qui reste à voir">${escapeHtml(leg.note ?? '')}</textarea><div class="small">**gras** ; une ligne qui commence par « - » : ` +
+        `une liste, par « 1. » : une liste numérotée ; [texte](adresse) : un lien, une adresse seule aussi ; une ligne vide : un ` +
+        `nouveau paragraphe.</div>` +
+        `<div class="actions"><button type="button" class="notes-done">Terminer</button></div>`;
+      const field = box.querySelector('.leg-notes');
+      const changed = () => {
+        leg.note = field.value;
         markModified();
+      };
+      field.addEventListener('input', changed);
+      box.querySelector('[data-mark="bold"]').addEventListener('click', () => {
+        const { selectionStart: from, selectionEnd: to } = field;
+        field.setRangeText(`**${field.value.slice(from, to)}**`, from, to, 'end');
+        if (from === to) field.setSelectionRange(from + 2, from + 2);
+        field.focus();
+        changed();
       });
+      // The selected lines made a list, or no longer one when they all are; numbered from 1.
+      const listLines = (marked, mark) => {
+        const from = field.value.lastIndexOf('\n', field.selectionStart - 1) + 1;
+        const end = field.value.indexOf('\n', field.selectionEnd);
+        const to = end === -1 ? field.value.length : end;
+        const lines = field.value.slice(from, to).split('\n');
+        const bare = line => line.replace(/^\s*([-•]|\d+[.)])\s+/, '');
+        const listed = lines.every(line => marked.test(line));
+        field.setRangeText(lines.map((line, i) => (listed ? bare(line) : `${mark(i)} ${bare(line)}`)).join('\n'), from, to, 'select');
+        field.focus();
+        changed();
+      };
+      box.querySelector('[data-mark="list"]').addEventListener('click', () => listLines(/^\s*[-•]\s+/, () => '-'));
+      box.querySelector('[data-mark="numbered"]').addEventListener('click', () => listLines(/^\s*\d+[.)]\s+/, i => `${i + 1}.`));
+      // [text](address): the selection as the text, the cursor where the address is pasted; a selected address kept as such.
+      box.querySelector('[data-mark="link"]').addEventListener('click', () => {
+        const { selectionStart: from, selectionEnd: to } = field;
+        const selected = field.value.slice(from, to);
+        if (/^https?:\/\/\S+$/.test(selected)) {
+          field.setRangeText(`[lien](${selected})`, from, to, 'end');
+          field.setSelectionRange(from + 1, from + 5);
+        } else {
+          field.setRangeText(`[${selected || 'texte'}](https://)`, from, to, 'end');
+          const address = from + (selected || 'texte').length + 3 + 'https://'.length;
+          field.setSelectionRange(address, address);
+        }
+        field.focus();
+        changed();
+      });
+      box.querySelector('.notes-done').addEventListener('click', () => showLegNotes(route));
+      field.focus();
     }
 
     // A voyage begun in the map: a title and a first day in the panel, then its two ends on the map.
