@@ -2,7 +2,13 @@
 // mask (coast-mask.js): land closed, the strip along the coast open, since
 // harbours lie there. Drawn as an image laid on the map, row by row in its projection.
 
-const REACH_FILL = [15, 139, 109];
+// The parts of the day drawn, each a ring of its own green, darker towards the boat: the whole, a half, a quarter.
+// One hue in three steps, the order read in their lightness; each clears 2:1 against the sea and the land of the
+// base maps (dataviz validator, ordinal ramp, on #aad3df and #f2efe9).
+const REACH_PARTS = [{ part: 1, colour: '#1b8f70' }, { part: 0.5, colour: '#0d6b54' }, { part: 0.25, colour: '#073d31' }];
+const REACH_FILL_ALPHA = 55;
+const REACH_EDGE_ALPHA = 230;
+const rgbOf = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
 
 function seaReach(mask, from, nm) {
   const margin = nm / 60 / Math.cos(from[0] * Math.PI / 180) + 0.05;
@@ -38,7 +44,7 @@ function seaReach(mask, from, nm) {
   return { win, distance, nm };
 }
 
-// The reached sea tinted, its edge darker, on a canvas whose rows follow the map's projection.
+// The reached sea tinted, each part's edge darker, on a canvas whose rows follow the map's projection.
 function reachOverlay({ win, distance, nm }) {
   const { rows, cols } = win;
   const [north] = win.position([0, 0]);
@@ -54,16 +60,20 @@ function reachOverlay({ win, distance, nm }) {
   const canvas = Object.assign(document.createElement('canvas'), { width: cols, height: rows });
   const context = canvas.getContext('2d');
   const image = context.createImageData(cols, rows);
-  const inside = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && distance[r * cols + c] <= nm;
+  // How many parts of the day reach each cell: 0 outside, 3 within a quarter.
+  const levels = Uint8Array.from(distance, value => REACH_PARTS.filter(({ part }) => value <= nm * part).length);
+  const colours = [null, ...REACH_PARTS.map(({ colour }) => rgbOf(colour))];
+  const level = (r, c) => (r >= 0 && c >= 0 && r < rows && c < cols ? levels[r * cols + c] : 0);
   for (let y = 0; y < rows; y++) {
     const lat = latitude(top + ((y + 0.5) / rows) * (bottom - top));
     const r = Math.min(rows - 1, Math.max(0, Math.round((north - lat) / dlat)));
     for (let c = 0; c < cols; c++) {
-      if (!inside(r, c)) continue;
-      const edge = !inside(r - 1, c) || !inside(r + 1, c) || !inside(r, c - 1) || !inside(r, c + 1);
+      const here = level(r, c);
+      if (!here) continue;
+      const edge = [level(r - 1, c), level(r + 1, c), level(r, c - 1), level(r, c + 1)].some(other => other < here);
       const at = 4 * (y * cols + c);
-      [image.data[at], image.data[at + 1], image.data[at + 2]] = REACH_FILL;
-      image.data[at + 3] = edge ? 230 : 46;
+      [image.data[at], image.data[at + 1], image.data[at + 2]] = colours[here];
+      image.data[at + 3] = edge ? REACH_EDGE_ALPHA : REACH_FILL_ALPHA;
     }
   }
   context.putImageData(image, 0, 0);

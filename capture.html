@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capture de la carte</title>
+  <style>
+    :root { --route: #1d4e89; --line: #d6dde6; --page: #eef2f6; }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; background: var(--page); color: #1d2b3a; font-family: system-ui, sans-serif; }
+    button, select { font: inherit; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 12px; background: var(--route); color: #fff; font-size: 13px; }
+    .bar h1 { margin: 0; font-size: 15px; }
+    .bar .size { font-variant-numeric: tabular-nums; opacity: 0.9; }
+    .bar .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+    .bar button { padding: 2px 9px; border: 1px solid #fff; border-radius: 3px; background: #fff; color: var(--route); cursor: pointer; }
+    .bar button.quiet { background: transparent; color: #fff; }
+    .bar select { padding: 1px 4px; border-radius: 3px; }
+    .status { min-height: 1.4em; padding: 2px 12px; font-size: 12px; }
+    /* The darkening around the crop stays on the image's side, under the bar and the status line. */
+    .bar, .status { position: relative; z-index: 1; }
+    .stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 0 16px 16px; overflow: hidden; }
+    .frame { position: relative; line-height: 0; touch-action: none; user-select: none; }
+    .frame img { max-width: calc(100vw - 32px); max-height: calc(100vh - 100px); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+    /* The crop: what is outside it darkened, its edge and its eight handles. */
+    .crop { position: absolute; box-sizing: border-box; border: 2px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.6); box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.55); cursor: move; }
+    .handle { position: absolute; width: 14px; height: 14px; margin: -8px 0 0 -8px; border: 2px solid var(--route); border-radius: 50%; background: #fff; }
+    .handle[data-x="0"] { left: 0; } .handle[data-x="0.5"] { left: 50%; } .handle[data-x="1"] { left: 100%; }
+    .handle[data-y="0"] { top: 0; } .handle[data-y="0.5"] { top: 50%; } .handle[data-y="1"] { top: 100%; }
+    .handle[data-x="0"][data-y="0"], .handle[data-x="1"][data-y="1"] { cursor: nwse-resize; }
+    .handle[data-x="1"][data-y="0"], .handle[data-x="0"][data-y="1"] { cursor: nesw-resize; }
+    .handle[data-x="0.5"] { cursor: ns-resize; } .handle[data-y="0.5"] { cursor: ew-resize; }
+    .empty { margin: auto; padding: 24px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <h1>Recadrer la capture</h1>
+    <label>Forme <select class="shape"></select></label>
+    <span class="size"></span>
+    <div class="actions">
+      <button type="button" class="map-frame quiet">Cadre de la carte</button>
+      <button type="button" class="whole quiet">Tout l'onglet</button>
+      <button type="button" class="copy quiet">Copier l'image</button>
+      <button type="button" class="save">Télécharger PNG</button>
+    </div>
+  </header>
+  <div class="status" role="status"></div>
+  <main class="stage"></main>
+  <script>
+    // The image the map captured (index.html, « Capture… »), cropped here before it is saved or copied. The map hands
+    // over its address, the frame of the map in it, a file name and the format chosen there.
+    const SHAPES = { libre: null, '16:9': 16 / 9, '4:3': 4 / 3, 'A4 paysage': Math.SQRT2, 'A4 portrait': Math.SQRT1_2, 'carré': 1 };
+    const MIN_SIDE = 20;
+    const given = window.opener?.pendingCapture;
+    const stage = document.querySelector('.stage');
+    const status = document.querySelector('.status');
+    const shapeSelect = document.querySelector('.shape');
+
+    if (!given) {
+      stage.innerHTML = '<p class="empty">Cette page s\'ouvre depuis la carte, bouton « Capture… ».</p>';
+      document.querySelector('.bar .actions').hidden = true;
+    } else {
+      start(given);
+    }
+
+    function start({ url, frame, name, ratio }) {
+      const shapeOf = value => Object.keys(SHAPES).find(key => SHAPES[key] && Math.abs(SHAPES[key] - value) < 1e-6) ?? 'libre';
+      shapeSelect.innerHTML = Object.keys(SHAPES).map(key => `<option${key === shapeOf(ratio) ? ' selected' : ''}>${key}</option>`).join('');
+      stage.innerHTML = `<div class="frame"><img alt="Capture de la carte"><div class="crop">` +
+        ['0,0', '0.5,0', '1,0', '0,0.5', '1,0.5', '0,1', '0.5,1', '1,1'].map(at => {
+          const [x, y] = at.split(',');
+          return `<span class="handle" data-x="${x}" data-y="${y}"></span>`;
+        }).join('') + `</div></div>`;
+      const image = stage.querySelector('img');
+      const box = stage.querySelector('.crop');
+      let crop = null;
+
+      // The crop in the image's own pixels, drawn at the size the image is shown.
+      const scale = () => image.clientWidth / image.naturalWidth;
+      const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+      function draw() {
+        const k = scale();
+        Object.assign(box.style, { left: `${crop.x * k}px`, top: `${crop.y * k}px`, width: `${crop.width * k}px`, height: `${crop.height * k}px` });
+        document.querySelector('.size').textContent = `${Math.round(crop.width)} × ${Math.round(crop.height)} px`;
+      }
+      // The largest crop of the shape chosen inside a given one, about its centre.
+      function shaped(area) {
+        const target = SHAPES[shapeSelect.value];
+        if (!target) return area;
+        const width = Math.min(area.width, area.height * target);
+        const height = width / target;
+        return { x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height };
+      }
+      const whole = () => ({ x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight });
+      const inImage = area => {
+        const x = clamp(area.x, 0, image.naturalWidth - MIN_SIDE);
+        const y = clamp(area.y, 0, image.naturalHeight - MIN_SIDE);
+        return { x, y, width: clamp(area.width, MIN_SIDE, image.naturalWidth - x), height: clamp(area.height, MIN_SIDE, image.naturalHeight - y) };
+      };
+      const mapFrame = () => shaped(inImage(frame ?? whole()));
+
+      image.addEventListener('load', () => {
+        crop = mapFrame();
+        draw();
+      });
+      image.src = url;
+      window.addEventListener('resize', () => crop && draw());
+      shapeSelect.addEventListener('change', () => {
+        crop = shaped(crop);
+        draw();
+      });
+      document.querySelector('.map-frame').addEventListener('click', () => {
+        crop = mapFrame();
+        draw();
+      });
+      document.querySelector('.whole').addEventListener('click', () => {
+        crop = shaped(whole());
+        draw();
+      });
+
+      // Dragging the crop moves it; dragging a handle moves its sides, the opposite ones staying, and with a shape
+      // chosen the other side follows.
+      let drag = null;
+      box.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        box.setPointerCapture(event.pointerId);
+        const handle = event.target.closest('.handle');
+        drag = { x: event.clientX, y: event.clientY, start: { ...crop },
+          sides: handle ? { x: Number(handle.dataset.x), y: Number(handle.dataset.y) } : null };
+      });
+      box.addEventListener('pointermove', event => {
+        if (!drag) return;
+        const k = scale();
+        const dx = (event.clientX - drag.x) / k;
+        const dy = (event.clientY - drag.y) / k;
+        const { start: from, sides } = drag;
+        if (!sides) {
+          crop = { ...from, x: clamp(from.x + dx, 0, image.naturalWidth - from.width), y: clamp(from.y + dy, 0, image.naturalHeight - from.height) };
+        } else {
+          let left = from.x;
+          let top = from.y;
+          let right = from.x + from.width;
+          let bottom = from.y + from.height;
+          if (sides.x === 0) left = clamp(left + dx, 0, right - MIN_SIDE);
+          if (sides.x === 1) right = clamp(right + dx, left + MIN_SIDE, image.naturalWidth);
+          if (sides.y === 0) top = clamp(top + dy, 0, bottom - MIN_SIDE);
+          if (sides.y === 1) bottom = clamp(bottom + dy, top + MIN_SIDE, image.naturalHeight);
+          const target = SHAPES[shapeSelect.value];
+          if (target) {
+            // The side dragged leads; the other follows from the edge that stays.
+            const width = sides.x === 0.5 ? (bottom - top) * target : right - left;
+            const height = width / target;
+            if (sides.x === 0.5) {
+              left = clamp(from.x + from.width / 2 - width / 2, 0, image.naturalWidth - width);
+              right = left + width;
+            }
+            if (sides.y === 0) top = bottom - height;
+            else bottom = top + height;
+            if (top < 0 || bottom > image.naturalHeight || left < 0 || right > image.naturalWidth) return;
+          }
+          crop = { x: left, y: top, width: right - left, height: bottom - top };
+        }
+        draw();
+      });
+      const drop = () => { drag = null; };
+      box.addEventListener('pointerup', drop);
+      box.addEventListener('pointercancel', drop);
+
+      function cropped() {
+        const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(crop.width), height: Math.round(crop.height) });
+        canvas.getContext('2d').drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+        return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      }
+      document.querySelector('.save').addEventListener('click', async () => {
+        const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await cropped()), download: name });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        // Revoked at once, the address would be gone before the browser starts the download.
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        status.textContent = `${name} téléchargé.`;
+      });
+      document.querySelector('.copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': cropped() })]);
+          status.textContent = 'Image copiée : la coller dans un courriel, un document, une messagerie.';
+        } catch (error) {
+          status.textContent = `Le navigateur refuse de copier l'image (${error.message}) : la télécharger.`;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

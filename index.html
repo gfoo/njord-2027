@@ -29,7 +29,9 @@
     :root { --route: #1d4e89; --trial: #a855f7; --trial-text: #7d3c98; --trial-land: #c0392b; --line: #d6dde6; --watch: #a8730c; --watch-text: #7a5205; --watch-danger: #d32f2f; --watch-warning: #fbc02d; --watch-info: #1565c0; --watch-ink: #1a1a1a; --isobath: #37474f; --isobath-5: #003c30; --isobath-10: #1f7f75; --isobath-20: #5fb3a8; --zone: #2e7d32; --zone-text: #1b5e20;
       /* The points of sail along a route, a petal's colour: orange where the boat beats, never the warnings' yellow; a
          blue dark enough for the sea of the base maps. The grey is light air's hull on purpose, neither of the three. */
-      --close-hauled: #e8590c; --reaching: #0ca678; --running: #1c7ed6; --light-air: #6c757d; }
+      --close-hauled: #e8590c; --reaching: #0ca678; --running: #1c7ed6; --light-air: #6c757d;
+      /* The tide's water, and the hours when there is enough of it. */
+      --tide: #0b7285; --tide-open: #2f9e44; }
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; color: #1d2b3a; }
     button { font: inherit; }
@@ -105,7 +107,6 @@
     .side .currents ul { margin: 4px 0; padding-left: 18px; }
     .side .currents li { margin-bottom: 4px; }
     .side .tide h4 { margin: 10px 0 2px; font-size: 13px; }
-    .side .tide-detail { margin: 2px 0 6px 12px; }
     .side .tide-points ul { margin: 4px 0; padding: 0; list-style: none; }
     .side .tide-points li { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .side .tide-point { padding: 0; border: none; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer; }
@@ -117,6 +118,46 @@
       #map { flex: none; height: 45vh; }
       .side { flex: 1; width: auto; border-top: 1px solid var(--line); border-left: none; }
     }
+    /* Capture: the map is the image's preview, the panel says what goes in it. */
+    .capturing .side:not(.capture-panel) { display: none; }
+    .view-only .capture-open { display: none; }
+    .capture-panel fieldset { margin: 8px 0; padding: 4px 10px 8px; border: 1px solid var(--line); border-radius: 4px; }
+    .capture-panel legend { padding: 0 4px; font-weight: 600; }
+    .capture-all { font-size: 12px; font-weight: normal; }
+    /* The tide: a curve per stop in the panel, a gauge by each port on the map. */
+    .side .tide-detail { margin: 2px 0 8px 12px; }
+    .tide-chart { position: relative; max-width: 420px; }
+    .tide-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .tide-chart .tide-curve { fill: none; stroke: var(--tide); stroke-width: 2; }
+    .tide-chart .tide-open { fill: var(--tide-open); opacity: 0.18; }
+    .tide-chart .tide-closed { fill: var(--trial-land); opacity: 0.1; }
+    .tide-chart .tide-needed { stroke: var(--trial-land); stroke-width: 1; stroke-dasharray: 4 3; }
+    .tide-chart .tide-zero { stroke: var(--line); }
+    .tide-chart .tide-day { stroke: var(--line); stroke-dasharray: 2 3; }
+    .tide-chart .tide-when { stroke: var(--route); stroke-width: 1.5; }
+    .tide-chart .tide-turn { fill: var(--tide); }
+    .tide-chart text { fill: #1d2b3a; font-size: 9px; }
+    .tide-chart .tide-day-label { fill: #5b6b7c; }
+    .tide-chart .tide-needed-label { fill: var(--trial-land); font-weight: 600; }
+    .tide-chart .tide-when-label { fill: var(--route); font-weight: 600; }
+    .tide-tip { position: absolute; top: -18px; padding: 1px 5px; border-radius: 3px; background: #1d2b3a; color: #fff; font-size: 11px; white-space: nowrap; pointer-events: none; }
+    .tide-gauge { display: flex; box-sizing: border-box; align-items: center; gap: 4px; padding: 2px 5px 2px 3px; border: 1.5px solid var(--tide); border-radius: 5px; background: rgba(255, 255, 255, 0.92); }
+    .tide-gauge .tube { fill: #fff; stroke: var(--tide); stroke-width: 1.5; }
+    .tide-gauge .water { fill: var(--tide); }
+    .tide-gauge span { color: #1d2b3a; font-size: 11px; line-height: 1.25; white-space: nowrap; }
+    .tide-gauge b { color: var(--tide); font-size: 12px; }
+    .reach-key { display: inline-block; width: 10px; height: 10px; margin-right: 3px; border-radius: 2px; vertical-align: -1px; }
+    /* The way out and the capture itself stay in sight while the options scroll. */
+    .capture-panel .capture-actions { position: sticky; top: -12px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -16px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+    .capture-all button { padding: 0; border: none; background: none; color: var(--route); text-decoration: underline; cursor: pointer; }
+    .capture-panel label { display: block; margin: 4px 0; }
+    .capture-panel input[type="text"] { box-sizing: border-box; width: 100%; }
+    .cap-no-controls .leaflet-control-zoom, .cap-no-controls .leaflet-control-layers { display: none; }
+    .cap-no-legend .legend { display: none; }
+    .cap-no-names .port-label { display: none; }
+    .capture-title { max-width: 60vw; padding: 5px 10px; border-radius: 4px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); color: #1d2b3a; font-size: 16px; font-weight: 600; }
+    .nm-scale { padding: 2px 6px 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.85); color: #1d2b3a; font-size: 11px; }
+    .nm-scale .bar { height: 5px; margin-bottom: 2px; border: 1.5px solid #1d2b3a; border-top: none; }
     /* A phone looks at the voyage and changes nothing. The whole page scrolls, the map on top and the
        panel below it: a panel scrolled inside what the map leaves was a few lines high. */
     .view-only body { height: auto; }
@@ -338,6 +379,7 @@
       <input type="file" class="file-input" accept=".json,.xlsx" hidden>
       <button type="button" class="save">Enregistrer</button>
       <button type="button" class="site quiet" hidden>Fichier du site</button>
+      <button type="button" class="capture-open quiet">Capture…</button>
     </div>
   </header>
   <div class="message" role="status" hidden></div>
@@ -350,6 +392,7 @@
       </div>
     </div>
     <aside class="side"><h2>Chargement du voyage…</h2></aside>
+    <aside class="side capture-panel" hidden></aside>
   </main>
   <div class="rose-tip" hidden></div>
   <div class="why-tip" hidden></div>
@@ -1007,6 +1050,7 @@
       closeCandidate();
       shownRoute = null;
       legHighlight.remove();
+      tideGaugeLayer.clearLayers();
       hideStatsPoints();
       currentMarkers.clearLayers();
       rangeLayer.clearLayers();
@@ -1509,7 +1553,8 @@
         `terre. Une étape en ligne droite se fait au moteur, sans vent calculé.`,
       reach: () => `La mer que le voilier atteint en une journée depuis là où il est, par le plus court chemin en mer ` +
         `(les côtes de la carte, à un mille près), à ${trialSpeed} nd : 24 h pour une étape naviguée jour et nuit, du lever ` +
-        `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été. Pour chercher un abri ou ` +
+        `au coucher du soleil pour une étape de jour, plus longue en montant vers le nord en été ; en anneaux plus foncés ` +
+        `vers le bateau, la moitié et le quart de ce temps (12 h et 6 h jour et nuit). Pour chercher un abri ou ` +
         `une escale : la carte n'en place aucun.`,
       shares: () => {
         const t = windStats.thresholds;
@@ -2570,6 +2615,7 @@
       boatMarker.setLatLng(where.at).bindTooltip(status, { direction: 'top', offset: [0, -16] });
       boatMarker.off('click').on('click', () => goTo(where.step.route));
       if (!map.hasLayer(boatMarker)) boatMarker.addTo(map);
+      drawTideGauges();
     }
 
     // The sea the boat reaches in a day from where it is, while « rayon d'une journée » is ticked:
@@ -2588,7 +2634,9 @@
     function reachText(where) {
       if (!reachToggle.checked) return '';
       const { hours, nm, byDay } = reachDay(where);
-      return ` · rayon d'une journée : ${Math.round(nm)} NM par la mer (${byDay ? `${formatHours(hours)} de jour` : '24 h'} à ${trialSpeed} nd)`;
+      const parts = [...REACH_PARTS].reverse().map(({ part, colour }) => `<span class="reach-key" style="background: ${colour}"></span>` +
+        `${Math.round(hours * part)} h ${Math.round(nm * part)} NM`).join(' · ');
+      return ` · rayon par la mer, à ${trialSpeed} nd${byDay ? ', de jour' : ''} : ${parts}`;
     }
 
     // Computed once the cursor rests a moment: dragged, it would fall behind.
@@ -2672,6 +2720,7 @@
     // The strong currents of the shown leg's routes, computed once per route and kept for the visit.
     const legCurrents = new Map();
     const currentMarkers = L.layerGroup().addTo(map);
+    const tideGaugeLayer = L.layerGroup().addTo(map);
     const RELATION_WORDS = { avec: 'portant', contre: 'contraire', travers: 'de travers' };
 
     // A route whose currents failed is asked again only when its leg is shown anew: redrawn after
@@ -2724,64 +2773,133 @@
     const tideMetres = (value, digits = 1) => `${value.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: digits })} m`;
     const tideDuration = hours => (hours < 1 ? `${Math.round(hours * 60)} min` : formatHours(hours));
     const dayOf = ms => new Date(ms).toLocaleDateString('fr-CH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-    // Moments in order, each day named once: « mer. 26 mai, a · b ; jeu. 27 mai, c ».
-    function byDayText(items) {
-      const days = [];
-      for (const { at, text } of items) {
-        if (days.at(-1)?.day !== dayOf(at)) days.push({ day: dayOf(at), texts: [] });
-        days.at(-1).texts.push(text);
-      }
-      return days.map(({ day, texts }) => `${whole(day)}, ${texts.map(whole).join(' · ')}`).join(' ; ');
-    }
 
-    // A stop entered by the tide, about the moment the timeline gives (unknown while the route is computed: the
-    // planned day then): the nearest gauge's high and low waters, and once the stop's depth is known the hours
-    // when the water is deep enough, the wait at that moment and at worst in the week.
+    // A stop's tide around the moment the timeline gives (the planned day while the route is computed), drawn: the
+    // heights over the chart datum, the high and low waters, the moment; for a stop entered by the tide, the water
+    // it needs, in green the hours when there is enough, in red the others. Shown where the tide matters, or at a
+    // stop entered by it.
+    const tideCharts = [];
     function stopTideHtml(stop, day, when, arriving) {
+      const byTide = stopAccess(stop) === 'selon la marée';
+      const near = nearestTideRow(stopPosition(stop));
+      if (!byTide && (!near || near.none || near.m2 < TIDE_MATTERS_M2)) return '';
       const found = nearestTideGauge(stopPosition(stop));
-      if (!found) return `<div class="small">Marée : chargement des marégraphes…</div>`;
+      if (!found) return `<div class="small tide-detail">Marée : chargement des marégraphes…</div>`;
       if (found.none) {
-        return `<div class="small">Aucun marégraphe à moins de ${TIDE_GAUGE_MAX_NM} NM${why('tideGauge')} : ${TIDE_WAIT_HOURS} h ` +
-          `d'attente au pire.</div>`;
+        return `<div class="small tide-detail">Aucun marégraphe à moins de ${TIDE_GAUGE_MAX_NM} NM${why('tideGauge')} : ` +
+          `${TIDE_WAIT_HOURS} h d'attente au pire.</div>`;
       }
       const middle = when ?? utcDate(day).getTime() + 12 * HOUR;
       const start = middle - 7 * HOUR;
       const end = middle + 19 * HOUR;
-      const lines = [`Marégraphe ${found.nm < 1 ? 'à moins d\'1 NM' : `à ${Math.round(found.nm)} NM`}${why('tideGauge')}, ` +
-        `heures UTC, hauteurs au zéro des cartes : ` + byDayText(tideExtremes(found.gauge, start, end).map(one =>
-          ({ at: one.at, text: `${one.high ? 'PM' : 'BM'} ${tideClock(one.at)} ${tideMetres(one.height - found.datum)}` }))) + '.'];
-      const depth = stopDepth(stop);
-      if (depth == null) {
-        lines.push(`Profondeur qui limite à saisir sous l'escale, plus haut : en attendant, ${TIDE_WAIT_HOURS} h d'attente au pire.`);
-        return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
-      }
-      const needed = tideNeeded(stop);
-      const boatText = `${tideMetres(boat.draftM, 2)} de tirant d'eau et ${tideMetres(boat.underKeelM, 2)} sous la quille`;
-      if (needed <= 0) {
-        lines.push(`Assez d'eau à toute heure : ${tideMetres(depth, 2)} de profondeur pour ${boatText}.`);
-        return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
-      }
-      const windows = tideWindows(found, needed, start, end);
-      lines.push(`Il faut ${tideMetres(needed, 2)} de marée : ${boatText}, ` +
-        `${depth >= 0 ? `moins ${tideMetres(depth, 2)} de profondeur` : `plus ${tideMetres(-depth, 2)} qui assèchent`}. ` +
-        (!windows.length ? 'Jamais assez d\'eau ces heures-là.'
-          : windows.length === 1 && windows[0][0] === start && windows[0][1] === end ? 'Assez d\'eau à toute heure ces jours-là.'
-            : `Assez d'eau : ${byDayText(windows.map(([open, close]) => (open === start ? { at: close, text: `jusqu'à ${tideClock(close)}` }
-              : { at: open, text: close === end ? `dès ${tideClock(open)}` : `${tideClock(open)} – ${tideClock(close)}` })))}.`));
-      if (when != null) {
-        const moment = `${arriving ? 'Arrivée' : 'Départ'} prévu${arriving ? 'e' : ''} d'après la frise, ${dayOf(when)} ${tideClock(when)}`;
+      const depth = byTide ? stopDepth(stop) : null;
+      const needed = depth == null ? null : tideNeeded(stop);
+      const windows = needed == null || needed <= 0 ? null : tideWindows(found, needed, start, end);
+      const caption = `Marégraphe ${found.nm < 1 ? 'à moins d\'1 NM' : `à ${Math.round(found.nm)} NM`}${why('tideGauge')}`;
+      const lines = [];
+      if (byTide && depth == null) lines.push(`Profondeur qui limite à saisir sous l'escale : ${TIDE_WAIT_HOURS} h au pire en attendant.`);
+      if (byTide && needed != null && needed <= 0) lines.push(`Assez d'eau à toute heure : ${tideMetres(depth, 2)} de profondeur.`);
+      if (windows && when != null) {
         const inside = windows.find(([open, close]) => when >= open && when <= close);
         const next = windows.find(([open]) => open > when);
-        lines.push(inside ? `${moment} : dans la fenêtre.`
-          : next ? `${moment} : ${tideDuration((next[0] - when) / HOUR)} d'attente, jusqu'à ${tideClock(next[0])}.`
-            : `${moment} : pas de fenêtre dans les heures qui suivent.`);
+        lines.push(inside ? 'À l\'heure prévue : assez d\'eau.'
+          : next ? `À l'heure prévue : ${tideDuration((next[0] - when) / HOUR)} d'attente, jusqu'à ${tideClock(next[0])}.`
+            : 'À l\'heure prévue : pas assez d\'eau dans les heures qui suivent.');
       }
-      const worst = stopTideWait(stop, day);
-      lines.push(worst >= (2 * TIDE_DAYS_AROUND + 1) * 24
-        ? `<span class="warning">Pas assez d'eau de toute la semaine autour du ${formatDate(day, {})} : le bateau ` +
-          `${arriving ? 'n\'entre' : 'ne sort'} pas à ces dates.</span>`
-        : `Au pire, dans la semaine autour du ${formatDate(day, {})}, ${tideDuration(worst)} d'attente.`);
-      return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
+      if (windows && stopTideWait(stop, day) >= (2 * TIDE_DAYS_AROUND + 1) * 24) {
+        lines.push(`<span class="warning">Pas assez d'eau de toute la semaine autour du ${formatDate(day, {})}.</span>`);
+      }
+      tideCharts.push({ found, start, end });
+      return `<div class="tide-detail"><div class="small">${caption}</div>` +
+        tideChartHtml(found, start, end, { index: tideCharts.length - 1, when, moment: arriving ? 'arrivée' : 'départ', needed, windows }) +
+        lines.map(line => `<div class="small">${line}</div>`).join('') + `</div>`;
+    }
+
+    function tideChartHtml(found, start, end, { index, when, moment, needed, windows }) {
+      // The days' names on a line of their own above the curve, the moment's below it.
+      const [width, height, top, bottom] = [320, 108, 26, 82];
+      const curve = tideCurve(found, start, end);
+      const max = Math.ceil(Math.max(...curve, needed ?? 0) + 0.2);
+      const x = ms => (((ms - start) / (end - start)) * width).toFixed(1);
+      const y = metres => (bottom - (Math.max(0, metres) / max) * (bottom - top)).toFixed(1);
+      const parts = [];
+      if (windows) {
+        parts.push(`<rect class="tide-closed" x="0" y="${top}" width="${width}" height="${bottom - top}"/>`);
+        windows.forEach(([open, close]) => parts.push(`<rect class="tide-open" x="${x(open)}" y="${top}" ` +
+          `width="${(x(close) - x(open)).toFixed(1)}" height="${bottom - top}"/>`));
+      }
+      for (let midnight = Math.ceil(start / DAY) * DAY; midnight < end; midnight += DAY) {
+        parts.push(`<line class="tide-day" x1="${x(midnight)}" x2="${x(midnight)}" y1="0" y2="${bottom}"/>` +
+          `<text class="tide-day-label" x="${(Number(x(midnight)) + 3).toFixed(1)}" y="8">${escapeHtml(dayOf(midnight))}</text>`);
+      }
+      parts.push(`<line class="tide-zero" x1="0" x2="${width}" y1="${bottom}" y2="${bottom}"/>`);
+      if (needed != null && needed > 0) {
+        parts.push(`<line class="tide-needed" x1="0" x2="${width}" y1="${y(needed)}" y2="${y(needed)}"/>` +
+          `<text class="tide-needed-label" x="${width - 2}" y="${(Number(y(needed)) - 3).toFixed(1)}" text-anchor="end">` +
+          `il faut ${escapeHtml(tideMetres(needed))}</text>`);
+      }
+      parts.push(`<path class="tide-curve" d="${curve.map((metres, k) => `${k ? 'L' : 'M'}${x(start + k * TIDE_STEP_MS)},${y(metres)}`).join('')}"/>`);
+      for (const one of tideExtremes(found.gauge, start, end)) {
+        const at = Math.min(width - 34, Math.max(34, Number(x(one.at))));
+        const level = one.height - found.datum;
+        parts.push(`<circle class="tide-turn" cx="${x(one.at)}" cy="${y(level)}" r="2.5"/>` +
+          `<text class="tide-turn-label" x="${at}" y="${(Number(y(level)) + (one.high ? -5 : 12)).toFixed(1)}" text-anchor="middle">` +
+          `${one.high ? 'PM' : 'BM'} ${tideClock(one.at)} · ${escapeHtml(tideMetres(level))}</text>`);
+      }
+      if (when != null) {
+        parts.push(`<line class="tide-when" x1="${x(when)}" x2="${x(when)}" y1="${top - 4}" y2="${bottom}"/>` +
+          `<text class="tide-when-label" x="${Math.min(width - 34, Math.max(34, Number(x(when))))}" y="${height - 3}" ` +
+          `text-anchor="middle">${moment} ${tideClock(when)}</text>`);
+      }
+      return `<div class="tide-chart" data-chart="${index}"><svg viewBox="0 0 ${width} ${height}" role="img" ` +
+        `aria-label="Courbe de marée">${parts.join('')}</svg><div class="tide-tip" hidden></div></div>`;
+    }
+
+    // Hovered, a tide curve gives the hour and the height there.
+    function listenTideCharts(box) {
+      box.querySelectorAll('.tide-chart').forEach(chart => {
+        const { found, start, end } = tideCharts[Number(chart.dataset.chart)];
+        const tip = chart.querySelector('.tide-tip');
+        chart.addEventListener('pointermove', event => {
+          const box = chart.getBoundingClientRect();
+          const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+          const at = start + fraction * (end - start);
+          const level = tideHeights(found.gauge, at, 1, TIDE_STEP_MS)[0] - found.datum;
+          tip.textContent = `${dayOf(at)} ${tideClock(at)} UTC · ${tideMetres(level)}`;
+          tip.hidden = false;
+          tip.style.left = `${Math.min(box.width - 150, Math.max(0, event.clientX - box.left + 8))}px`;
+        });
+        chart.addEventListener('pointerleave', () => { tip.hidden = true; });
+      });
+    }
+
+    // On the map, by each stop of the shown leg where the tide matters, its level at the timeline's hour: the water
+    // between the datum and the highest the gauge reaches, and whether it rises or falls.
+    function drawTideGauges() {
+      tideGaugeLayer.clearLayers();
+      if (!shownRoute || timelineAt == null) return;
+      for (const stop of [shownRoute.leg.from, shownRoute.leg.to]) {
+        const near = nearestTideRow(stopPosition(stop));
+        if (!near || near.none || (near.m2 < TIDE_MATTERS_M2 && stopAccess(stop) !== 'selon la marée')) continue;
+        const found = nearestTideGauge(stopPosition(stop));
+        const [now, soon] = tideHeights(found.gauge, timelineAt, 2, TIDE_STEP_MS).map(value => value - found.datum);
+        const highest = 2 * found.gauge.waves.reduce((sum, wave) => sum + wave.amplitude, 0);
+        const rising = soon > now;
+        const next = tideExtremes(found.gauge, timelineAt, timelineAt + 13 * HOUR)[0];
+        const fill = Math.min(1, Math.max(0, now / highest));
+        L.marker(stopPosition(stop), {
+          icon: L.divIcon({ className: 'tide-gauge', iconSize: [92, 42], iconAnchor: [46, 52],
+            html: `<svg viewBox="0 0 14 36" width="14" height="36"><rect x="1" y="1" width="12" height="34" rx="3" class="tube"/>` +
+              `<rect x="2.5" y="${(34.5 - fill * 33).toFixed(1)}" width="9" height="${(fill * 33).toFixed(1)}" rx="1.5" class="water"/></svg>` +
+              `<span><b>${escapeHtml(tideMetres(now))} ${rising ? '↑' : '↓'}</b>` +
+              (next ? `<br>${next.high ? 'PM' : 'BM'} ${tideClock(next.at)}` : '') + `</span>` }),
+          interactive: true, keyboard: false, zIndexOffset: 400,
+        }).bindTooltip(`<b>Marée, ${escapeHtml(stopName(stop))}</b><br>${dayOf(timelineAt)} ${tideClock(timelineAt)} UTC : ` +
+          `${escapeHtml(tideMetres(now))} au-dessus du zéro des cartes, ${rising ? 'montante' : 'descendante'}` +
+          (next ? `<br>${next.high ? 'pleine mer' : 'basse mer'} à ${tideClock(next.at)} (${escapeHtml(tideMetres(next.height - found.datum))})` : '') +
+          `<br>marégraphe à ${found.nm < 1 ? 'moins d\'1' : Math.round(found.nm)} NM ; la frise la fait bouger`, { direction: 'top', className: 'wrap-tip' })
+          .addTo(tideGaugeLayer);
+      }
     }
 
     // What the tide decides on the shown leg, in one place: its two stops' access and the wait it costs at worst,
@@ -2792,10 +2910,11 @@
       const route = shownRoute;
       if (!box || !route) return;
       const step = lastPlan?.find(one => one.route === route);
+      tideCharts.length = 0;
       const stopLine = (end, stop, day, when) => {
         const access = stopAccess(stop);
         return `<div>${end} : <b>${escapeHtml(stopName(stop))}</b>, ${access ? `accès ${access}` : 'accès inconnu'}.</div>` +
-          (access === 'selon la marée' ? stopTideHtml(stop, day, when, end === 'Arrivée') : '');
+          stopTideHtml(stop, day, when, end === 'Arrivée');
       };
       const waits = tideWaitHours(route.leg);
       box.querySelector('.tide-stops').innerHTML =
@@ -2803,7 +2922,8 @@
         stopLine('Arrivée', route.leg.to, route.leg['Arrivée prévue'], step?.arrives ?? null) +
         (waits ? `<div>Au pire, ${formatHours(waits)} d'attente de la marée, comptées dans la marge et l'autonomie.</div>`
           : [route.leg.from, route.leg.to].some(stop => stopAccess(stop) === 'selon la marée') ? `<div>Au pire, pas d'attente de la marée.</div>`
-          : `<div>L'accès se règle sous chaque escale, plus haut : « selon la marée » pour un seuil, une écluse, une barre, un port qui assèche.</div>`);
+          : `<div class="small">Un seuil, une écluse, une barre, un port qui assèche : accès « selon la marée », sous l'escale.</div>`);
+      listenTideCharts(box.querySelector('.tide-stops'));
       const points = (watchPoints.get(legKey(route)) ?? []).filter(point => TIDE_TYPES.includes(point.type));
       const list = box.querySelector('.tide-points');
       list.innerHTML = `<h4>Courants et hauts-fonds signalés</h4>` + (points.length
@@ -3827,6 +3947,9 @@
     // Beyond, a gauge says little of a harbour's tide: along the Channel its high water moves an hour in 40 NM.
     const TIDE_GAUGE_MAX_NM = 40;
     const TIDE_STEP_MS = 10 * 60_000;
+    // Under 30 cm of its main constituent, a gauge's tide is a few tens of centimetres (the Mediterranean, the Baltic,
+    // the Skagerrak): its high and low waters are shown only at a stop entered by the tide.
+    const TIDE_MATTERS_M2 = 0.3;
 
     // The gauges load the first time a stop entered by the tide asks for them; the figures follow.
     let tideData = null;
@@ -3845,11 +3968,12 @@
       return tideData;
     }
 
-    // The nearest gauge to a place, ready to predict, with its datum (the lowest astronomical tide, 0.3 s to
-    // compute): null while the gauges load, { none } beyond TIDE_GAUGE_MAX_NM.
+    // The nearest gauge to a place: null while the gauges load, { none } beyond TIDE_GAUGE_MAX_NM. Alone, with its
+    // main constituent's amplitude in metres (nearestTideRow); ready to predict, with its datum, the lowest
+    // astronomical tide, 0.3 s to compute (nearestTideGauge).
     const tideGaugeNear = new Map();
     const tideGaugeReady = new Map();
-    function nearestTideGauge(at) {
+    function nearestTideRow(at) {
       const data = tideGauges();
       if (!data) return null;
       const key = at.join(',');
@@ -3858,10 +3982,17 @@
           const nm = greatCircleNm(at, row.slice(0, 2));
           return !best || nm < best.nm ? { index, nm } : best;
         }, null);
-        tideGaugeNear.set(key, nearest && nearest.nm <= TIDE_GAUGE_MAX_NM ? nearest : { none: true, nm: nearest?.nm ?? null });
+        tideGaugeNear.set(key, nearest && nearest.nm <= TIDE_GAUGE_MAX_NM
+          ? { ...nearest, m2: data.gauges[nearest.index][4][data.constituents.indexOf('M2')] / 100 }
+          : { none: true, nm: nearest?.nm ?? null });
       }
-      const found = tideGaugeNear.get(key);
-      if (found.none) return found;
+      return tideGaugeNear.get(key);
+    }
+
+    function nearestTideGauge(at) {
+      const found = nearestTideRow(at);
+      if (!found || found.none) return found;
+      const data = tideGauges();
       if (!tideGaugeReady.has(found.index)) {
         const gauge = tideGauge(data.gauges[found.index], data.constituents);
         tideGaugeReady.set(found.index, { gauge, datum: lowestTide(gauge) });
@@ -4208,6 +4339,286 @@
     }
 
     guarded(bar.querySelector('.new'), showNewVoyage);
+
+    // « Capture… »: the map becomes the preview of an image, each part ticked or not in a panel, then the browser
+    // captures the tab (no tile server has to allow its tiles into a canvas) and the image opens in capture.html to
+    // be cropped. A part unticked leaves the map: its layers are kept aside, and put back when ticked again or when
+    // the capture closes; what the map draws again meanwhile is kept aside as it comes (the map's « layeradd »).
+    const CAPTURE_FORMATS = { 'comme l\'écran': null, '16:9': 16 / 9, '4:3': 4 / 3, 'A4 paysage': Math.SQRT2, 'A4 portrait': Math.SQRT1_2, 'carré': 1 };
+    const CAPTURE_PARTS = {
+      auto: ['Parcours auto', () => [...legRoutes.values()].map(route => route.line)],
+      manual: ['Parcours manuels et leurs passages', () => [...trials.values()].flatMap(trial => [trial.line, trial.markers])],
+      numbers: ['Numéros des étapes', () => [...legRoutes.values()].map(route => route.number)],
+      highlight: ['Bord blanc sous l\'étape montrée', () => (shownRoute ? [legHighlight] : [])],
+      wind: ['Allures le long de la route', () => (shownRoute ? [statsPoints] : [])],
+      currents: ['Courants forts', () => [currentMarkers]],
+      tide: ['Marée aux ports (jauges)', () => [tideGaugeLayer]],
+      ranges: ['Plus court et plus long chemin des zones', () => [rangeLayer]],
+      stops: ['Escales, zones et candidats', () => [stopLayer]],
+      watch: ['Points de vigilance', () => [watchMarkers]],
+      boat: ['Voilier à la date de la frise', () => [boatMarker]],
+    };
+    const capture = {
+      on: false,
+      kept: new Set(),
+      shown: Object.fromEntries(Object.keys(CAPTURE_PARTS).map(key => [key, true])),
+      others: 'estompées',
+      names: true,
+      legend: true,
+      scale: true,
+      controls: false,
+      timeline: false,
+      format: 'comme l\'écran',
+      title: '',
+    };
+    const capturePanel = document.querySelector('.capture-panel');
+
+    // A layer of a leg other than the one shown: its routes, its number, its points of vigilance.
+    function otherLegLayer(layer) {
+      if (!shownRoute) return false;
+      return [...legRoutes.values()].some(route => route !== shownRoute &&
+          [route.line, route.number, trials.get(legKey(route))?.line, trials.get(legKey(route))?.markers].includes(layer)) ||
+        [...watchPoints].some(([key, list]) => key !== legKey(shownRoute) && list.some(point => watchMarkerOf.get(point) === layer));
+    }
+    const captureHides = layer => capture.on &&
+      (Object.entries(CAPTURE_PARTS).some(([key, [, layers]]) => !capture.shown[key] && layers().includes(layer)) ||
+        (capture.others === 'masquées' && otherLegLayer(layer)));
+    const captureLayers = () => [...Object.values(CAPTURE_PARTS).flatMap(([, layers]) => layers()),
+      ...[...watchMarkers.getLayers()]];
+
+    map.on('layeradd', ({ layer }) => {
+      if (!capture.on) return;
+      // Judged once the drawing that added it is over: a point of vigilance knows its marker only then.
+      queueMicrotask(() => {
+        if (!captureHides(layer) || !map.hasLayer(layer)) return;
+        capture.kept.add(layer);
+        map.removeLayer(layer);
+      });
+    });
+
+    // The scale in nautical miles, at the middle of the map: the length of a round number of miles.
+    const scaleControl = L.control({ position: 'bottomleft' });
+    scaleControl.onAdd = () => L.DomUtil.create('div', 'nm-scale');
+    function drawScale() {
+      const box = scaleControl.getContainer();
+      if (!box) return;
+      const y = map.getSize().y / 2;
+      const per100 = map.containerPointToLatLng([0, y]).distanceTo(map.containerPointToLatLng([100, y])) / METERS_PER_NM;
+      const step = 10 ** Math.floor(Math.log10(per100));
+      const nm = [5, 2, 1].map(k => k * step).find(value => value <= per100) ?? step;
+      box.innerHTML = `<div class="bar" style="width: ${Math.round(nm / per100 * 100)}px"></div>` +
+        `<span>${nm.toLocaleString('fr-CH')} NM</span>`;
+    }
+    map.on('zoomend moveend', drawScale);
+    const titleControl = L.control({ position: 'topleft' });
+    titleControl.onAdd = () => L.DomUtil.create('div', 'capture-title');
+
+    // The map's own size given the format: the largest frame of that shape in the room the map has.
+    function sizeCaptureMap() {
+      const element = document.getElementById('map');
+      element.style.removeProperty('flex');
+      element.style.removeProperty('width');
+      element.style.removeProperty('height');
+      element.style.removeProperty('margin');
+      const ratio = capture.on ? CAPTURE_FORMATS[capture.format] : null;
+      if (!ratio) return;
+      const room = element.getBoundingClientRect();
+      const width = Math.min(room.width, room.height * ratio);
+      Object.assign(element.style, { flex: 'none', width: `${Math.floor(width)}px`, height: `${Math.floor(width / ratio)}px`, margin: '0 auto' });
+    }
+    window.addEventListener('resize', () => capture.on && sizeCaptureMap());
+
+    function applyCapture() {
+      const layers = captureLayers();
+      for (const layer of layers) {
+        if (captureHides(layer) && map.hasLayer(layer)) {
+          capture.kept.add(layer);
+          map.removeLayer(layer);
+        }
+      }
+      for (const layer of [...capture.kept]) {
+        if (captureHides(layer)) continue;
+        capture.kept.delete(layer);
+        // A layer the map has replaced or dropped meanwhile stays out.
+        if (layers.includes(layer)) map.addLayer(layer);
+      }
+      const container = map.getContainer();
+      container.classList.toggle('cap-no-names', capture.on && !capture.names);
+      container.classList.toggle('cap-no-legend', capture.on && !capture.legend);
+      container.classList.toggle('cap-no-controls', capture.on && !capture.controls);
+      if (capture.on && capture.scale) {
+        scaleControl.addTo(map);
+        drawScale();
+      } else {
+        scaleControl.remove();
+      }
+      if (capture.on && capture.title.trim()) {
+        titleControl.addTo(map);
+        titleControl.getContainer().textContent = capture.title.trim();
+      } else {
+        titleControl.remove();
+      }
+      sizeCaptureMap();
+    }
+
+    function captureTitle() {
+      if (!file) return '';
+      return shownRoute ? `${file.title} · étape ${legKey(shownRoute)} : ${shownRoute.leg['Zone / itinéraire']}` : file.title;
+    }
+
+    function captureFileName() {
+      const words = `${file?.title ?? 'carte'} ${shownRoute ? `etape ${legKey(shownRoute)}` : 'voyage'}`;
+      const slug = words.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return `${slug}-${new Date().toISOString().slice(0, 10)}.png`;
+    }
+
+    function showCapturePanel() {
+      const check = (key, label, checked) => `<label><input type="checkbox" data-capture="${key}"${checked ? ' checked' : ''}> ${label}</label>`;
+      const base = Object.keys(BASE_MAPS).find(name => map.hasLayer(BASE_MAPS[name]));
+      capturePanel.innerHTML = `<h2>Capture de la carte</h2>` +
+        `<div class="actions capture-actions"><button type="button" class="capture-shoot">Capturer…</button>` +
+        `<button type="button" class="capture-close">Fermer la capture</button></div><div class="capture-status small"></div>` +
+        `<p class="small">Cocher ce qui doit figurer : la carte montre tout de suite l'image. Elle se déplace et se zoome ` +
+        `comme d'habitude, et un onglet d'étape montre l'étape. « Capturer… » : le navigateur demande de partager cet ` +
+        `onglet, l'accepter ; l'image s'ouvre dans une nouvelle fenêtre, où on la recadre avant de la télécharger ou de ` +
+        `la copier. Échap ou « Fermer la capture » rend la carte telle qu'elle était.</p>` +
+        `<fieldset><legend>Cadre</legend>` +
+        `<label>Format <select data-capture="format">${Object.keys(CAPTURE_FORMATS).map(name =>
+          `<option${name === capture.format ? ' selected' : ''}>${name}</option>`).join('')}</select></label>` +
+        `<label>Titre sur la carte <input type="text" data-capture="title" value="${escapeHtml(capture.title)}" placeholder="aucun"></label>` +
+        `</fieldset>` +
+        `<fieldset><legend>Fond</legend>${Object.keys(BASE_MAPS).map(name => `<label><input type="radio" name="capture-base" ` +
+          `data-capture="base" value="${escapeHtml(name)}"${name === base ? ' checked' : ''}> ${escapeHtml(name)}</label>`).join('')}` +
+        check('seamarks', 'Balisage OpenSeaMap', map.hasLayer(SEAMARKS)) +
+        check('depthColours', 'Profondeurs EMODnet en couleurs', map.hasLayer(DEPTH_COLOURS)) +
+        check('depthLines', 'Courbes de profondeur', map.hasLayer(DEPTH_LINES)) + `</fieldset>` +
+        `<fieldset><legend>Voyage</legend>` +
+        Object.entries(CAPTURE_PARTS).filter(([key]) => key !== 'boat').map(([key, [label]]) => check(key, label, capture.shown[key])).join('') +
+        check('names', 'Noms des ports', capture.names) +
+        `<label>Autres étapes, quand une étape est montrée <select data-capture="others">${['estompées', 'masquées'].map(choice =>
+          `<option${choice === capture.others ? ' selected' : ''}>${choice}</option>`).join('')}</select></label></fieldset>` +
+        `<fieldset><legend>Frise</legend>` + check('boat', CAPTURE_PARTS.boat[0], capture.shown.boat) +
+        check('reach', 'Rayon d\'une journée', reachToggle.checked) +
+        check('timeline', 'La frise elle-même, sous la carte, dans le cadrage', capture.timeline) + `</fieldset>` +
+        `<fieldset><legend>Habillage</legend>` + check('legend', 'Légende', capture.legend) +
+        check('scale', 'Échelle en milles', capture.scale) + check('controls', 'Boutons de zoom et des fonds', capture.controls) +
+        `<p class="small">Les crédits des fonds restent : leurs licences le demandent.</p></fieldset>`;
+      capturePanel.querySelectorAll('[data-capture]').forEach(input => input.addEventListener(input.type === 'text' ? 'input' : 'change', () => {
+        const key = input.dataset.capture;
+        if (key in CAPTURE_PARTS) capture.shown[key] = input.checked;
+        else if (key === 'base') Object.entries(BASE_MAPS).forEach(([name, layer]) => (name === input.value ? map.addLayer(layer) : map.removeLayer(layer)));
+        else if (key === 'seamarks' || key === 'depthColours' || key === 'depthLines') {
+          const layer = { seamarks: SEAMARKS, depthColours: DEPTH_COLOURS, depthLines: DEPTH_LINES }[key];
+          if (input.checked) map.addLayer(layer);
+          else map.removeLayer(layer);
+        } else if (key === 'reach') {
+          reachToggle.checked = input.checked;
+          reachToggle.dispatchEvent(new Event('change'));
+        } else if (key === 'format' || key === 'others' || key === 'title') {
+          capture[key] = input.value;
+        } else {
+          capture[key] = input.checked;
+        }
+        applyCapture();
+      }));
+      // Each part ticked or unticked at once, one box after the other as if clicked.
+      capturePanel.querySelectorAll('fieldset').forEach(fieldset => {
+        const boxes = [...fieldset.querySelectorAll('input[type="checkbox"]')];
+        if (!boxes.length) return;
+        fieldset.querySelector('legend').insertAdjacentHTML('beforeend', ` <span class="capture-all">` +
+          `<button type="button" data-all="1">tout cocher</button> · <button type="button" data-all="0">tout décocher</button></span>`);
+        fieldset.querySelectorAll('[data-all]').forEach(button => button.addEventListener('click', () => {
+          const checked = button.dataset.all === '1';
+          boxes.filter(box => box.checked !== checked).forEach(box => {
+            box.checked = checked;
+            box.dispatchEvent(new Event('change'));
+          });
+        }));
+      });
+      capturePanel.querySelector('.capture-shoot').addEventListener('click', shootCapture);
+      capturePanel.querySelector('.capture-close').addEventListener('click', closeCapture);
+    }
+
+    function openCapture() {
+      if (capture.on) return;
+      stopEditing();
+      closeWatch();
+      stopZoneEditing();
+      closeCandidate();
+      if (stopPlacing?.number) cancelStopPlacing();
+      capture.on = true;
+      capture.title ||= captureTitle();
+      bar.querySelector('.capture-open').textContent = 'Fermer la capture';
+      document.documentElement.classList.add('capturing');
+      capturePanel.hidden = false;
+      showCapturePanel();
+      applyCapture();
+    }
+
+    function closeCapture() {
+      capture.on = false;
+      bar.querySelector('.capture-open').textContent = 'Capture…';
+      applyCapture();
+      document.documentElement.classList.remove('capturing');
+      capturePanel.hidden = true;
+      capturePanel.innerHTML = '';
+    }
+
+    // The part of the tab the image keeps at first: the map, and the timeline under it when ticked.
+    function captureFrame() {
+      const rects = [document.getElementById('map'), ...(capture.timeline && !timeline.hidden ? [timeline] : [])]
+        .map(element => element.getBoundingClientRect());
+      const left = Math.min(...rects.map(rect => rect.left));
+      const top = Math.min(...rects.map(rect => rect.top));
+      return { x: left, y: top, width: Math.max(...rects.map(rect => rect.right)) - left, height: Math.max(...rects.map(rect => rect.bottom)) - top };
+    }
+
+    async function shootCapture() {
+      const status = capturePanel.querySelector('.capture-status');
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        status.textContent = 'Ce navigateur ne sait pas capturer un onglet : utiliser la capture d\'écran du système.';
+        return;
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser' }, audio: false,
+          preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' });
+      } catch {
+        status.textContent = 'Capture annulée.';
+        return;
+      }
+      status.textContent = 'Capture…';
+      let image;
+      let frame;
+      try {
+        const video = Object.assign(document.createElement('video'), { muted: true, srcObject: stream });
+        await video.play();
+        // Sharing the tab, the browser shows a bar over the page, which moves it: the frame is taken once it has settled.
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const canvas = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        // The tab's content, at the screen's resolution.
+        const scale = video.videoWidth / window.innerWidth;
+        const shown = captureFrame();
+        frame = { x: shown.x * scale, y: shown.y * scale, width: shown.width * scale, height: shown.height * scale };
+        image = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      } catch (error) {
+        status.textContent = `La capture n'a pas abouti : ${error.message}.`;
+        return;
+      } finally {
+        stream.getTracks().forEach(track => track.stop());
+      }
+      window.pendingCapture = { url: URL.createObjectURL(image), frame, name: captureFileName(), ratio: CAPTURE_FORMATS[capture.format] };
+      const opened = window.open('capture.html', 'njord-capture');
+      status.innerHTML = opened ? 'Image ouverte dans une nouvelle fenêtre.'
+        : 'Le navigateur a bloqué la nouvelle fenêtre : <button type="button" class="capture-reopen">Ouvrir l\'image</button>';
+      status.querySelector('.capture-reopen')?.addEventListener('click', () => window.open('capture.html', 'njord-capture'));
+    }
+
+    bar.querySelector('.capture-open').addEventListener('click', () => (capture.on ? closeCapture() : openCapture()));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && capture.on) closeCapture();
+    });
 
     async function start() {
       if (SITE_FILE_URL) {
