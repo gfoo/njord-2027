@@ -24,7 +24,8 @@ const UPWIND_CHOICES = ['bords', 'moteur'];
 // Trial values for a Hallberg-Rassy 352 of the 1980s until the owner gives his: the yard's 240 L
 // of diesel and 300 L of water, 4 to 5 L/h at 6.5 to 7 kn in brokers' listings, four aboard (the
 // workbook's three crew places and the skipper), 4 L of water a person a day (a usual floor
-// offshore). The food carried and the days waiting for weather are choices, not data.
+// offshore), a draught of 1.68 m (boat-specs.com and brokers' listings), 50 cm kept under the keel
+// (30 to 50 cm is usual). The food carried and the days waiting for weather are choices, not data.
 const BOAT_DEFAULTS = {
   name: 'Hallberg-Rassy 352',
   sailKn: 5,
@@ -40,6 +41,8 @@ const BOAT_DEFAULTS = {
   waterPerPersonL: 4,
   foodDays: null,
   waitDays: 2,
+  draftM: 1.68,
+  underKeelM: 0.5,
 };
 const WATCH_TYPES = ['Courant', 'Haut-fond', 'Météo locale', 'Trafic', 'Zone réglementée', 'Écluse ou pont',
   'Port', 'Abri', 'Formalités', 'Autre'];
@@ -50,6 +53,9 @@ const SERVICES = { fuel: 'gasoil', water: 'eau', food: 'vivres' };
 // How a stop is entered and left; unknown is null. « selon la marée »: a sill, a lock, a bar, an estuary,
 // a harbour that dries.
 const ACCESS = ['à toute heure', 'selon la marée'];
+// What limits a stop entered by the tide, over its sill or bar or in its channel: the depth in metres
+// under the chart datum, below zero where it dries; unknown is null.
+const depthValue = value => (value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
 
 const formatPoints = points => points.map(([lat, lon]) => `${lat.toFixed(4)}, ${lon.toFixed(4)}`).join('; ');
 
@@ -72,6 +78,7 @@ const stopZone = stop => (!stop.fixed && stop.zone?.length >= 3 ? stop.zone : nu
 // What a stop offers, from its chosen candidate when it is a zone: true, false or null for unknown.
 const stopServices = stop => (stop.fixed ? stop.services : stopReference(stop)?.services) ?? { fuel: null, water: null, food: null };
 const stopAccess = stop => (stop.fixed ? stop.access : stopReference(stop)?.access) ?? null;
+const stopDepth = stop => (stop.fixed ? stop.depth : stopReference(stop)?.depth) ?? null;
 
 const isPosition = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) &&
   Math.abs(value[0]) <= 90 && Math.abs(value[1]) <= 180;
@@ -102,6 +109,7 @@ function normalStop(raw, errors) {
     at: candidate.at,
     services: normalServices(candidate.services),
     access: accessValue(candidate.access),
+    depth: depthValue(candidate.depth),
     source: String(candidate.source ?? '').trim(),
     note: String(candidate.note ?? '').trim(),
   }));
@@ -116,6 +124,7 @@ function normalStop(raw, errors) {
     chooseBy: isDay(raw.chooseBy) ? raw.chooseBy : null,
     services: normalServices(raw.services),
     access: accessValue(raw.access),
+    depth: depthValue(raw.depth),
     servicesSource: String(raw.servicesSource ?? '').trim(),
   };
 }
@@ -190,8 +199,8 @@ function readVoyage(data, name) {
     else if (key === 'upwind') boat.upwind = UPWIND_CHOICES.includes(value) ? value : BOAT_DEFAULTS.upwind;
     else boat[key] = value == null || value === '' ? null : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : BOAT_DEFAULTS[key];
   }
-  // The engine's model needs every one of its numbers.
-  for (const key of ['sailKn', 'pointingDeg', 'motorKn', 'motorSpeedKn', 'litresPerHour', 'tankL', 'reservePct']) {
+  // The engine's model and the tide's windows need every one of their numbers.
+  for (const key of ['sailKn', 'pointingDeg', 'motorKn', 'motorSpeedKn', 'litresPerHour', 'tankL', 'reservePct', 'draftM', 'underKeelM']) {
     boat[key] ??= BOAT_DEFAULTS[key];
   }
 
@@ -249,7 +258,7 @@ function voyageData({ title, source, stops, legs, manual, dayLegs, points, boat,
       names: stop.names,
       at: stop.at,
       fixed: stop.fixed,
-      ...(stop.fixed ? { services: stop.services, access: stop.access, servicesSource: stop.servicesSource } : {}),
+      ...(stop.fixed ? { services: stop.services, access: stop.access, depth: stop.depth, servicesSource: stop.servicesSource } : {}),
       ...(!stop.fixed ? { zone: stop.zone, candidates: stop.candidates, reference: stop.reference, chooseBy: stop.chooseBy } : {}),
     })),
     legs: legs.map(leg => ({
@@ -468,7 +477,7 @@ function newStop(stops, at, name) {
   let n = stops.length;
   while (stops.some(stop => stop.id === `escale-${String(n).padStart(2, '0')}`)) n++;
   return { id: `escale-${String(n).padStart(2, '0')}`, names: [name], at: at.map(value => Math.round(value * 1e4) / 1e4), fixed: true,
-    services: { fuel: null, water: null, food: null }, access: null, servicesSource: '' };
+    services: { fuel: null, water: null, food: null }, access: null, depth: null, servicesSource: '' };
 }
 
 // The days a leg of so many miles is given, both dates counted: a day for each day at the mean speed.

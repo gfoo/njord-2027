@@ -123,15 +123,6 @@ function hoursUnderWay(schedule, ms) {
   return Math.max(0, Math.min(ms, schedule.arrives) - schedule.departs - stopped) / HOUR_MS;
 }
 
-// When the boat has been under way so many hours.
-function timeUnderWay(schedule, hours) {
-  let t = schedule.departs + hours * HOUR_MS;
-  for (const [from, to] of schedule.stops) {
-    if (t > from) t += to - from;
-  }
-  return Math.min(t, schedule.arrives);
-}
-
 const stopAt = (schedule, ms) => schedule.stops.find(([from, to]) => ms >= from && ms < to) ?? null;
 
 // The calendar days a leg spans, its first and last included.

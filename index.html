@@ -20,6 +20,7 @@
   <script src="depth-grid.js"></script>
   <script src="route-wind.js"></script>
   <script src="route-currents.js"></script>
+  <script src="tide.js"></script>
   <script src="boat.js"></script>
   <script src="reach.js"></script>
   <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"
@@ -104,6 +105,7 @@
     .side .currents ul { margin: 4px 0; padding-left: 18px; }
     .side .currents li { margin-bottom: 4px; }
     .side .tide h4 { margin: 10px 0 2px; font-size: 13px; }
+    .side .tide-detail { margin: 2px 0 6px 12px; }
     .side .tide-points ul { margin: 4px 0; padding: 0; list-style: none; }
     .side .tide-points li { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .side .tide-point { padding: 0; border: none; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer; }
@@ -1088,6 +1090,8 @@
       `<div><b>Vivres et eau</b> ${field('crew', boat.crew, 1, 20, 1)} à bord, eau ${field('waterL', boat.waterL, 0, 5000, 10)} L, ` +
       `${field('waterPerPersonL', boat.waterPerPersonL, 0, 50, 0.5)} L par personne et par jour · vivres pour ` +
       `${field('foodDays', boat.foodDays, 0, 120, 1)} j · au pire, ${field('waitDays', boat.waitDays, 0, 30, 1)} j d'attente${why('autonomy')}</div>` +
+      `<div><b>Tirant d'eau</b> ${field('draftM', boat.draftM, 0, 10, 0.01)} m, ${field('underKeelM', boat.underKeelM, 0, 5, 0.1)} m ` +
+      `sous la quille aux escales selon la marée${why('draft')}</div>` +
       `<div><b>Départ</b> à ${field('departure', departureHour, 0, 23, 1)} h UTC</div></div>`;
 
     // A value is taken only within its field's range, a whole number where the step is 1.
@@ -1472,8 +1476,9 @@
       autonomy: () => `Le pire des cas d'une étape : son parcours le plus long à travers ses zones d'escale ; en mer, ` +
         `l'année la plus lente de ${windStats.years[0]} à ${windStats.years[1]}, et pour le gasoil celle qui demande le plus ` +
         `de moteur ; à terre, ses jours prévus, ou plus si le pire les dépasse, plus ${boat.waitDays ?? 0} j d'attente de la ` +
-        `météo, et ${TIDE_WAIT_HOURS} h pour chaque escale de l'étape où l'on n'entre ou ne sort que selon la marée (la ` +
-        `fenêtre manquée de peu, la pleine mer suivante ; un accès « ? » n'ajoute rien). C'est le pire de ces années, pas le pire possible. Les besoins s'additionnent depuis le dernier plein : une ` +
+        `météo, et pour chaque escale de l'étape où l'on n'entre ou ne sort que selon la marée, ${TIDE_WAIT_HOURS} h (la ` +
+        `fenêtre manquée de peu, la pleine mer suivante) ou, sa profondeur connue, la plus longue fermeture de la semaine ` +
+        `autour du jour prévu (« Marée et courants ») ; un accès « ? » n'ajoute rien. C'est le pire de ces années, pas le pire possible. Les besoins s'additionnent depuis le dernier plein : une ` +
         `escale où l'on trouve du gasoil, de l'eau ou des vivres (« oui ») remet le compteur à zéro ; « ? » compte comme non. ` +
         `Le voyage part plein. En rouge : plus que le bateau n'emporte. Valeurs d'essai : eau 300 L (fiche du chantier), ` +
         `4 à bord (les trois places d'équipiers du tableur et le capitaine), 4 L par personne et par jour (un minimum usuel ` +
@@ -1536,9 +1541,27 @@
         `dans ce navigateur, pas dans le fichier de voyage.`,
       tide: () => `La marée compte à deux endroits. Aux escales qu'un seuil, une écluse, une barre ou un port qui assèche ` +
         `n'ouvrent qu'autour de la pleine mer : leur accès « selon la marée », réglé sous l'escale, compte au pire ` +
-        `${TIDE_WAIT_HOURS} h d'attente, la pleine mer suivante, dans la marge et l'autonomie. Et aux passages où le courant ` +
+        `${TIDE_WAIT_HOURS} h d'attente, la pleine mer suivante, dans la marge et l'autonomie. Avec la profondeur qui ` +
+        `limite l'escale, la carte calcule la marée au marégraphe le plus proche : les heures où l'eau suffit au bateau, ` +
+        `l'attente à l'heure prévue et, au pire, la plus longue fermeture de la semaine autour du jour prévu, qui ` +
+        `remplace les ${TIDE_WAIT_HOURS} h. Et aux passages où le courant ` +
         `porte ou refoule : les courants forts du modèle, et les raz, passes et hauts-fonds connus des guides, notés en points ` +
         `de vigilance « Courant » ou « Haut-fond ». L'heure se cale avec l'annuaire des marées, pas avec la carte.`,
+      draft: () => `Tirant d'eau : 1,67 à 1,68 m pour un Hallberg-Rassy 352 (fiches de boat-specs.com et des courtiers ; ` +
+        `une annonce à 1,80 m se contredit), valeur d'essai à vérifier sur le bateau. Sous la quille, le pied de pilote : ` +
+        `30 à 50 cm d'habitude, plus sur un fond mal connu, par houle ou forte pression (bateaux.com) ; 50 cm ici, les ` +
+        `hauteurs calculées pouvant s'écarter de 20 cm de l'annuaire. Aux escales « selon la marée » dont la profondeur ` +
+        `est connue, ils donnent les heures où l'eau suffit.`,
+      depth: () => `La profondeur qui limite l'escale, sur le seuil, la barre ou dans le chenal, au zéro des cartes, ` +
+        `telle que la donnent la carte ou le guide : négative quand ça assèche (un seuil à 1,2 m au-dessus du zéro : ` +
+        `−1,2). L'eau disponible est cette profondeur plus la hauteur de la marée ; il faut le tirant d'eau plus le pied ` +
+        `de pilote, réglés avec le bateau. Sa source va dans « Source ».`,
+      tideGauge: () => `La marée du marégraphe le plus proche (TICON-3 : constantes harmoniques de 3 471 marégraphes, ` +
+        `DGFI-TUM, 2022, CC BY 4.0), calculée par la carte avec 37 composantes. Contrôlée sur 7 jours de l'UKHO à Newlyn et ` +
+        `Douvres : heures à 6 min près, jusqu'à 23 min aux pleines mers de Douvres ; hauteurs à 20 cm près. Le zéro est la ` +
+        `plus basse mer astronomique calculée, à 20 cm près du zéro des cartes. Un marégraphe à quelques milles n'est pas ` +
+        `le port : dans un estuaire, la marée arrive plus tard. Au-delà de ${TIDE_GAUGE_MAX_NM} NM, la carte ne s'en sert ` +
+        `pas. Pour naviguer, l'annuaire des marées.`,
       currents: () => `D'après Open-Meteo (modèle SMOC de Météo-France pour Copernicus Marine, mailles d'environ 8 km, ` +
         `marée comprise), aux dates de l'étape à ${CURRENTS_MARGIN_DAYS} jours près, en ${CURRENTS_YEAR} : une année ` +
         `suffit, les marées se répètent. Un point tous les ${CURRENTS_SPACING_NM} NM ; une zone : le courant y dépasse ` +
@@ -2532,7 +2555,7 @@
       timeline.hidden = false;
       fitDurations();
       showDelayFigures();
-      if (shownRoute) refreshCurrents(shownRoute);
+      if (shownRoute) showTidePanel();
       moveBoat();
     }
 
@@ -2682,20 +2705,84 @@
         `<span>${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd</span>`;
     }
 
-    function zoneText(zone, one, route) {
+    function zoneText(zone) {
       const direction = ({ degrees, relation }) => `vers ${compassName(degrees)} (${RELATION_WORDS[relation]})`;
       const sense = zone.alternating
         ? `dans un sens puis l'autre avec la marée : ${zone.directions.map(direction).join(', ')}`
         : `${direction(zone.directions[0])} aux heures fortes`;
-      const step = lastPlan?.find(plan => plan.route === route);
-      const reached = step && step.one.manual === one.manual
-        ? ` Atteinte d'après la frise : ${formatWhen(timeUnderWay(step.schedule, (zone.fromNm / one.nm) * step.hours))} UTC.` : '';
       return `<b>${Math.round(zone.fromNm)} à ${Math.round(zone.toNm)} NM du départ</b> : jusqu'à ` +
-        `${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd, ${sense}.${reached}`;
+        `${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd, ${sense}.`;
     }
 
     // The points of vigilance the tide decides: a race or a pass, a shoal.
     const TIDE_TYPES = ['Courant', 'Haut-fond'];
+
+    const tideClock = ms => {
+      const date = new Date(ms);
+      return `${date.getUTCHours()} h ${String(date.getUTCMinutes()).padStart(2, '0')}`;
+    };
+    const tideMetres = (value, digits = 1) => `${value.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: digits })} m`;
+    const tideDuration = hours => (hours < 1 ? `${Math.round(hours * 60)} min` : formatHours(hours));
+    const dayOf = ms => new Date(ms).toLocaleDateString('fr-CH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    // Moments in order, each day named once: « mer. 26 mai, a · b ; jeu. 27 mai, c ».
+    function byDayText(items) {
+      const days = [];
+      for (const { at, text } of items) {
+        if (days.at(-1)?.day !== dayOf(at)) days.push({ day: dayOf(at), texts: [] });
+        days.at(-1).texts.push(text);
+      }
+      return days.map(({ day, texts }) => `${whole(day)}, ${texts.map(whole).join(' · ')}`).join(' ; ');
+    }
+
+    // A stop entered by the tide, about the moment the timeline gives (unknown while the route is computed: the
+    // planned day then): the nearest gauge's high and low waters, and once the stop's depth is known the hours
+    // when the water is deep enough, the wait at that moment and at worst in the week.
+    function stopTideHtml(stop, day, when, arriving) {
+      const found = nearestTideGauge(stopPosition(stop));
+      if (!found) return `<div class="small">Marée : chargement des marégraphes…</div>`;
+      if (found.none) {
+        return `<div class="small">Aucun marégraphe à moins de ${TIDE_GAUGE_MAX_NM} NM${why('tideGauge')} : ${TIDE_WAIT_HOURS} h ` +
+          `d'attente au pire.</div>`;
+      }
+      const middle = when ?? utcDate(day).getTime() + 12 * HOUR;
+      const start = middle - 7 * HOUR;
+      const end = middle + 19 * HOUR;
+      const lines = [`Marégraphe ${found.nm < 1 ? 'à moins d\'1 NM' : `à ${Math.round(found.nm)} NM`}${why('tideGauge')}, ` +
+        `heures UTC, hauteurs au zéro des cartes : ` + byDayText(tideExtremes(found.gauge, start, end).map(one =>
+          ({ at: one.at, text: `${one.high ? 'PM' : 'BM'} ${tideClock(one.at)} ${tideMetres(one.height - found.datum)}` }))) + '.'];
+      const depth = stopDepth(stop);
+      if (depth == null) {
+        lines.push(`Profondeur qui limite à saisir sous l'escale, plus haut : en attendant, ${TIDE_WAIT_HOURS} h d'attente au pire.`);
+        return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
+      }
+      const needed = tideNeeded(stop);
+      const boatText = `${tideMetres(boat.draftM, 2)} de tirant d'eau et ${tideMetres(boat.underKeelM, 2)} sous la quille`;
+      if (needed <= 0) {
+        lines.push(`Assez d'eau à toute heure : ${tideMetres(depth, 2)} de profondeur pour ${boatText}.`);
+        return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
+      }
+      const windows = tideWindows(found, needed, start, end);
+      lines.push(`Il faut ${tideMetres(needed, 2)} de marée : ${boatText}, ` +
+        `${depth >= 0 ? `moins ${tideMetres(depth, 2)} de profondeur` : `plus ${tideMetres(-depth, 2)} qui assèchent`}. ` +
+        (!windows.length ? 'Jamais assez d\'eau ces heures-là.'
+          : windows.length === 1 && windows[0][0] === start && windows[0][1] === end ? 'Assez d\'eau à toute heure ces jours-là.'
+            : `Assez d'eau : ${byDayText(windows.map(([open, close]) => (open === start ? { at: close, text: `jusqu'à ${tideClock(close)}` }
+              : { at: open, text: close === end ? `dès ${tideClock(open)}` : `${tideClock(open)} – ${tideClock(close)}` })))}.`));
+      if (when != null) {
+        const moment = `${arriving ? 'Arrivée' : 'Départ'} prévu${arriving ? 'e' : ''} d'après la frise, ${dayOf(when)} ${tideClock(when)}`;
+        const inside = windows.find(([open, close]) => when >= open && when <= close);
+        const next = windows.find(([open]) => open > when);
+        lines.push(inside ? `${moment} : dans la fenêtre.`
+          : next ? `${moment} : ${tideDuration((next[0] - when) / HOUR)} d'attente, jusqu'à ${tideClock(next[0])}.`
+            : `${moment} : pas de fenêtre dans les heures qui suivent.`);
+      }
+      const worst = stopTideWait(stop, day);
+      lines.push(worst >= (2 * TIDE_DAYS_AROUND + 1) * 24
+        ? `<span class="warning">Pas assez d'eau de toute la semaine autour du ${formatDate(day, {})} : le bateau ` +
+          `${arriving ? 'n\'entre' : 'ne sort'} pas à ces dates.</span>`
+        : `Au pire, dans la semaine autour du ${formatDate(day, {})}, ${tideDuration(worst)} d'attente.`);
+      return `<div class="small tide-detail">${lines.map(line => `<div>${line}</div>`).join('')}</div>`;
+    }
 
     // What the tide decides on the shown leg, in one place: its two stops' access and the wait it costs at worst,
     // the points of vigilance where it matters; the strong currents between them (refreshCurrents). Each is typed
@@ -2704,13 +2791,18 @@
       const box = side.querySelector('.tide');
       const route = shownRoute;
       if (!box || !route) return;
-      const stopLine = (end, stop) => {
+      const step = lastPlan?.find(one => one.route === route);
+      const stopLine = (end, stop, day, when) => {
         const access = stopAccess(stop);
-        return `<div>${end} : <b>${escapeHtml(stopName(stop))}</b>, ${access ? `accès ${access}` : 'accès inconnu'}.</div>`;
+        return `<div>${end} : <b>${escapeHtml(stopName(stop))}</b>, ${access ? `accès ${access}` : 'accès inconnu'}.</div>` +
+          (access === 'selon la marée' ? stopTideHtml(stop, day, when, end === 'Arrivée') : '');
       };
       const waits = tideWaitHours(route.leg);
-      box.querySelector('.tide-stops').innerHTML = stopLine('Départ', route.leg.from) + stopLine('Arrivée', route.leg.to) +
+      box.querySelector('.tide-stops').innerHTML =
+        stopLine('Départ', route.leg.from, route.leg['Départ prévu'], step?.departs ?? plannedDeparture(route.leg)) +
+        stopLine('Arrivée', route.leg.to, route.leg['Arrivée prévue'], step?.arrives ?? null) +
         (waits ? `<div>Au pire, ${formatHours(waits)} d'attente de la marée, comptées dans la marge et l'autonomie.</div>`
+          : [route.leg.from, route.leg.to].some(stop => stopAccess(stop) === 'selon la marée') ? `<div>Au pire, pas d'attente de la marée.</div>`
           : `<div>L'accès se règle sous chaque escale, plus haut : « selon la marée » pour un seuil, une écluse, une barre, un port qui assèche.</div>`);
       const points = (watchPoints.get(legKey(route)) ?? []).filter(point => TIDE_TYPES.includes(point.type));
       const list = box.querySelector('.tide-points');
@@ -2753,11 +2845,11 @@
         zones.forEach(zone => L.marker(zone.at, {
           icon: L.divIcon({ className: 'current-mark', html: currentMarkHtml(zone, one.manual ? TRIAL_COLOR : ROUTE_COLOR), iconSize: [34, 46], iconAnchor: [17, 17] }),
           keyboard: false,
-        }).bindTooltip(`<b>Courant fort · ${name.toLowerCase()}</b><br>${zoneText(zone, one, route)}`, { className: 'wrap-tip' })
+        }).bindTooltip(`<b>Courant fort · ${name.toLowerCase()}</b><br>${zoneText(zone)}`, { className: 'wrap-tip' })
           .addTo(currentMarkers));
         return zones.length
           ? `<div${tone}>${name} : ${zones.length} zone${zones.length > 1 ? 's' : ''} de courant fort</div>` +
-            `<ul>${zones.map(zone => `<li>${zoneText(zone, one, route)}</li>`).join('')}</ul>`
+            `<ul>${zones.map(zone => `<li>${zoneText(zone)}</li>`).join('')}</ul>`
           : `<div${tone}>${name} : aucune zone de plus de ${String(STRONG_CURRENT_KN).replace('.', ',')} nd d'après le modèle.</div>`;
       });
       box.innerHTML = `<h4>Courants forts sur la route${why('currents')}</h4>${lines.join('')}` +
@@ -3262,6 +3354,14 @@
       [['', '?'], ...ACCESS.map(access => [access, access])].map(([option, label]) =>
         `<option value="${option}"${(value ?? '') === option ? ' selected' : ''}>${label}</option>`).join('') + `</select></label>`;
     const accessText = access => `accès ${access ?? '?'}`;
+    const depthField = (value, data) => `<label class="small">Profondeur qui limite, au zéro des cartes ` +
+      `<input type="number" ${data} min="-10" max="30" step="0.1" value="${value ?? ''}"> m${why('depth')}</label>`;
+    const depthText = depth => {
+      const value = Math.abs(depth).toLocaleString('fr-CH', { maximumFractionDigits: 2 });
+      return depth >= 0 ? `profondeur ${value} m au zéro des cartes` : `assèche de ${value} m`;
+    };
+    const tideAccessText = place => accessText(place.access) +
+      (place.access === 'selon la marée' && place.depth != null ? `, ${depthText(place.depth)}` : '');
 
     function candidateFormHtml(stop, candidate) {
       const data = `data-stop="${escapeHtml(stop.id)}" data-candidate="${escapeHtml(candidate.id)}"`;
@@ -3271,6 +3371,7 @@
           `<option${kind === candidate.kind ? ' selected' : ''}>${kind}</option>`).join('')}</select></label></div>` +
         `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, candidate.services[key], `class="c-service" ${data}`)).join('')}` +
         `${accessSelect(candidate.access, `class="c-access" ${data}`)}</div>` +
+        (candidate.access === 'selon la marée' ? depthField(candidate.depth, `class="c-depth" ${data}`) : '') +
         `<label>Source<input type="text" class="c-source" ${data} value="${escapeHtml(candidate.source)}" placeholder="un lien, un guide, le capitaine"></label>` +
         `<label>Note<textarea class="c-note" ${data} rows="2">${escapeHtml(candidate.note)}</textarea></label>` +
         `<div class="small">Glisser le candidat sur la carte pour le déplacer.</div>` +
@@ -3310,8 +3411,9 @@
         return `<div class="stop-box" ${data}>${head}` +
           `<div class="kinds">${Object.keys(SERVICES).map(key => serviceSelect(key, stop.services[key], `class="s-service" ${data}`)).join('')}` +
           `${accessSelect(stop.access, `class="s-access" ${data}`)}</div>` +
+          (stop.access === 'selon la marée' ? depthField(stop.depth, `class="s-depth" ${data}`) : '') +
           `<label class="small">Source <input type="text" class="s-source" ${data} value="${escapeHtml(stop.servicesSource)}" ` +
-          `placeholder="d'où vient ce qu'on y trouve"></label>` +
+          `placeholder="d'où vient ce qu'on y trouve, son accès"></label>` +
           `<div class="actions"><button type="button" class="osm-search" ${data}>Chercher dans OpenStreetMap</button>${remove}</div>` +
           osmHtml(stop) + airportsHtml(stopPosition(stop)) + `</div>`;
       }
@@ -3320,7 +3422,7 @@
         `<label class="check"><input type="radio" class="s-reference" name="ref-${escapeHtml(stop.id)}" ${data} value="${escapeHtml(candidate.id)}"` +
         `${reference === candidate ? ' checked' : ''}> <span class="c-title">${candidateTitle(candidate)}</span></label>` +
         (candidateOpen === candidate ? candidateFormHtml(stop, candidate)
-          : `<div class="small">${servicesText(candidate.services)} · ${accessText(candidate.access)}` +
+          : `<div class="small">${servicesText(candidate.services)} · ${tideAccessText(candidate)}` +
             `${candidate.source ? ` · ${sourceLink(candidate.source)}` : ''}</div>` +
             `<div class="small">${candidateLegsHtml(stop, candidate)}</div>` +
             (airportsKnown?.length ? `<div class="small">${nearestAirports(airportsKnown, candidate.at, 1).map(airport =>
@@ -3397,6 +3499,11 @@
         markModified();
         updateFigures();
       });
+      each('.s-depth', 'change', element => {
+        stopOf(element).depth = depthValue(element.value);
+        markModified();
+        updateFigures();
+      });
       each('.s-name', 'change', element => {
         const stop = stopOf(element);
         const name = element.value.trim();
@@ -3460,19 +3567,20 @@
           stopChanged();
         }
       });
-      const field = (selector, name, value = target => target.value.trim()) => each(selector, ['.c-kind', '.c-service', '.c-access'].includes(selector) ? 'change' : 'input', element => {
+      const field = (selector, name, value = target => target.value.trim()) => each(selector, ['.c-kind', '.c-service', '.c-access', '.c-depth'].includes(selector) ? 'change' : 'input', element => {
         const candidate = candidateOf(element);
         if (name === 'services') candidate.services[element.dataset.service] = serviceValueOf(element.value);
         else candidate[name] = value(element);
         if (name === 'name' || name === 'kind') element.closest('li').querySelector('.c-title').innerHTML = candidateTitle(candidate);
         markModified();
         drawStops();
-        if (name === 'services' || name === 'access') updateFigures();
+        if (name === 'services' || name === 'access' || name === 'depth') updateFigures();
       });
       field('.c-name', 'name');
       field('.c-kind', 'kind');
       field('.c-service', 'services');
       field('.c-access', 'access', target => target.value || null);
+      field('.c-depth', 'depth', target => depthValue(target.value));
       field('.c-source', 'source');
       field('.c-note', 'note');
       each('.osm-search', 'click', element => findInOsm(stopOf(element)));
@@ -3480,7 +3588,7 @@
         const stop = stopOf(element);
         const place = osmFound.get(stop.id).places[Number(element.dataset.index)];
         stop.candidates.push({ id: newCandidateId(stop), name: place.name || `${place.kind} sans nom`, kind: place.kind, at: place.at,
-          services: { ...place.services }, access: null, source: place.source, note: `OpenStreetMap, lu le ${new Date().toISOString().slice(0, 10)}` });
+          services: { ...place.services }, access: null, depth: null, source: place.source, note: `OpenStreetMap, lu le ${new Date().toISOString().slice(0, 10)}` });
         stopChanged();
       });
       each('.osm-take', 'click', element => {
@@ -3532,7 +3640,7 @@
       const stop = candidatePlacing;
       const at = rounded(latlng.wrap());
       const candidate = { id: newCandidateId(stop), name: 'Nouveau candidat', kind: 'port', at: [at.lat, at.lng],
-        services: { fuel: null, water: null, food: null }, access: null, source: '', note: '' };
+        services: { fuel: null, water: null, food: null }, access: null, depth: null, source: '', note: '' };
       stop.candidates.push(candidate);
       closeCandidate();
       candidateOpen = candidate;
@@ -3712,9 +3820,97 @@
     const passageSettings = () => ({ sailKn: trialSpeed, pointingDeg, boat, computedKn: windStats.thresholds.lightKn });
 
     // At worst, a stop entered or left only by the tide: its window just missed, the next high water
-    // about 12 h later. A stop whose access is unknown adds nothing.
+    // about 12 h later; once the depth that limits it is known, the longest closing of the week around the
+    // planned day, at the nearest tide gauge (tide.js). A stop whose access is unknown adds nothing.
     const TIDE_WAIT_HOURS = 12;
-    const tideWaitHours = leg => [leg.from, leg.to].filter(stop => stopAccess(stop) === 'selon la marée').length * TIDE_WAIT_HOURS;
+    const TIDE_DAYS_AROUND = 3;
+    // Beyond, a gauge says little of a harbour's tide: along the Channel its high water moves an hour in 40 NM.
+    const TIDE_GAUGE_MAX_NM = 40;
+    const TIDE_STEP_MS = 10 * 60_000;
+
+    // The gauges load the first time a stop entered by the tide asks for them; the figures follow.
+    let tideData = null;
+    let tideLoading = null;
+    function tideGauges() {
+      tideLoading ??= fetch('tide-gauges.json')
+        .then(response => {
+          if (!response.ok) throw new Error(`tide-gauges.json : HTTP ${response.status}`);
+          return response.json();
+        })
+        .then(data => data, error => ({ gauges: [], constituents: [], error: error.message }))
+        .then(data => {
+          tideData = data;
+          updateFigures();
+        });
+      return tideData;
+    }
+
+    // The nearest gauge to a place, ready to predict, with its datum (the lowest astronomical tide, 0.3 s to
+    // compute): null while the gauges load, { none } beyond TIDE_GAUGE_MAX_NM.
+    const tideGaugeNear = new Map();
+    const tideGaugeReady = new Map();
+    function nearestTideGauge(at) {
+      const data = tideGauges();
+      if (!data) return null;
+      const key = at.join(',');
+      if (!tideGaugeNear.has(key)) {
+        const nearest = data.gauges.reduce((best, row, index) => {
+          const nm = greatCircleNm(at, row.slice(0, 2));
+          return !best || nm < best.nm ? { index, nm } : best;
+        }, null);
+        tideGaugeNear.set(key, nearest && nearest.nm <= TIDE_GAUGE_MAX_NM ? nearest : { none: true, nm: nearest?.nm ?? null });
+      }
+      const found = tideGaugeNear.get(key);
+      if (found.none) return found;
+      if (!tideGaugeReady.has(found.index)) {
+        const gauge = tideGauge(data.gauges[found.index], data.constituents);
+        tideGaugeReady.set(found.index, { gauge, datum: lowestTide(gauge) });
+      }
+      return { ...found, ...tideGaugeReady.get(found.index) };
+    }
+
+    // The heights above the datum from start to end, every TIDE_STEP_MS.
+    const tideCurve = (found, start, end) =>
+      Array.from(tideHeights(found.gauge, start, Math.ceil((end - start) / TIDE_STEP_MS) + 1, TIDE_STEP_MS), height => height - found.datum);
+
+    // The spans when the tide is at least `needed` metres over the datum, each crossing placed between two steps.
+    function tideWindows(found, needed, start, end) {
+      const curve = tideCurve(found, start, end);
+      const at = k => start + k * TIDE_STEP_MS;
+      const crossing = k => at(k - 1) + TIDE_STEP_MS * (needed - curve[k - 1]) / (curve[k] - curve[k - 1]);
+      const windows = [];
+      curve.forEach((height, k) => {
+        const open = height >= needed;
+        const wasOpen = k > 0 && curve[k - 1] >= needed;
+        if (open && !wasOpen) windows.push([k ? crossing(k) : start, end]);
+        if (!open && wasOpen) windows.at(-1)[1] = crossing(k);
+      });
+      return windows;
+    }
+
+    // The tide a boat needs at a stop: its draught and the water under its keel, less the depth that limits the stop.
+    const tideNeeded = stop => boat.draftM + boat.underKeelM - stopDepth(stop);
+
+    // At worst, the longest closing of a stop entered by the tide in the week around a day: the whole week
+    // when it never opens.
+    const tideWorstCache = new Map();
+    function stopTideWait(stop, day) {
+      if (stopAccess(stop) !== 'selon la marée') return 0;
+      const found = stopDepth(stop) == null ? null : nearestTideGauge(stopPosition(stop));
+      if (!found || found.none) return TIDE_WAIT_HOURS;
+      const needed = tideNeeded(stop);
+      const key = `${found.index}|${needed}|${day}`;
+      if (!tideWorstCache.has(key)) {
+        const start = utcDate(day).getTime() - TIDE_DAYS_AROUND * DAY;
+        const end = utcDate(day).getTime() + (TIDE_DAYS_AROUND + 1) * DAY;
+        const windows = tideWindows(found, needed, start, end);
+        const opens = [...windows.map(([open]) => open), end];
+        const closes = [start, ...windows.map(([, close]) => close)];
+        tideWorstCache.set(key, Math.max(...opens.map((open, i) => open - closes[i])) / HOUR);
+      }
+      return tideWorstCache.get(key);
+    }
+    const tideWaitHours = leg => stopTideWait(leg.from, leg['Départ prévu']) + stopTideWait(leg.to, leg['Arrivée prévue']);
 
     // A leg at its worst: the longest way through its zones; at sea, the slowest of the archive's
     // years; for the diesel, the year most under engine. Its days are its planned ones, or more when
