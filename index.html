@@ -103,6 +103,11 @@
     .side .delay .late { color: var(--trial-land); font-weight: 600; }
     .side .currents ul { margin: 4px 0; padding-left: 18px; }
     .side .currents li { margin-bottom: 4px; }
+    .side .tide h4 { margin: 10px 0 2px; font-size: 13px; }
+    .side .tide-points ul { margin: 4px 0; padding: 0; list-style: none; }
+    .side .tide-points li { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .side .tide-point { padding: 0; border: none; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+    .side .tide-point:hover { text-decoration: underline; }
     .side { box-sizing: border-box; width: clamp(360px, 40vw, 580px); overflow: auto; padding: 12px 16px; border-left: 1px solid var(--line); background: #fff; font-size: 13px; }
     @media (max-width: 800px) {
       .main { flex-direction: column; }
@@ -235,6 +240,8 @@
     .legend .allure-legend { flex-wrap: wrap; gap: 2px 8px; }
     .legend .allure-legend span { display: inline-flex; align-items: center; gap: 4px; }
     .legend .allure-legend svg { width: 26px; height: 26px; }
+    /* Leaflet keeps a tooltip on one line: a long one wraps at a fixed width instead of running off the map. */
+    .leaflet-tooltip.wrap-tip { width: 280px; white-space: normal; }
     .sail-badge-anchor { background: none; border: none; }
     .sail-badge { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 2px;
       padding: 1px 8px 1px 1px; border: 2px solid; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -1122,6 +1129,7 @@
       const distances = side.querySelector('.leg-distances');
       if (distances) distances.innerHTML = legDistances(shownRoute);
       showStopsPanel();
+      showTidePanel();
       const trialFiguresBox = side.querySelector('.trial .figures');
       if (trialFiguresBox) trialFiguresBox.innerHTML = trialFigures(shownRoute);
     }
@@ -1249,7 +1257,8 @@
         `<div class="stops"></div>` +
         `<div class="trial"></div>` +
         `<div class="watch"></div>` +
-        `<div class="currents"></div>` +
+        `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="tide-stops small"></div>` +
+        `<div class="currents"></div><div class="tide-points"></div></div>` +
         `<h3>Vers d'autres outils</h3><div class="small leg-links"></div>` +
         `<div class="wind-block"></div>` +
         `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`;
@@ -1477,9 +1486,8 @@
       stops: () => `Escale fixe : un point où l'étape doit aller. Zone : un polygone à dessiner sur la carte, ses candidats, ` +
         `la date où l'on choisit. La carte ne place aucun port : les candidats viennent du propriétaire, d'une source ` +
         `citée ou d'OpenStreetMap, qu'il faut relire. Accès : à toute heure, ou selon la marée quand un seuil, une écluse, ` +
-        `une barre, un estuaire ou un port qui assèche n'ouvre qu'autour de la pleine mer ; au pire, ${TIDE_WAIT_HOURS} h ` +
-        `d'attente au départ comme à l'arrivée, comptées dans la marge au pire et l'autonomie. L'heure de la marée se cale ` +
-        `les jours d'avant, avec l'annuaire.`,
+        `une barre, un estuaire ou un port qui assèche n'ouvre qu'autour de la pleine mer ; ce qu'il coûte se lit dans ` +
+        `« Marée et courants », plus bas.`,
       osm: () => `Ports, marinas et mouillages de la zone d'après OpenStreetMap, et ce qui se trouve à ${SERVICES_AROUND_M} m ` +
         `au plus : une pompe à gasoil pour bateaux, de l'eau, une supérette. Une carte écrite par ses contributeurs, inégale ` +
         `d'un endroit à l'autre : ce qu'elle ne montre pas peut exister, d'où « ? » et jamais « non ». À vérifier dans un ` +
@@ -1526,6 +1534,11 @@
       delay: () => `Des jours de retard au départ de l'étape, pour voir ce que la suite absorbe : chaque étape attend ` +
         `l'arrivée de la précédente, et la frise montre en rouge une arrivée après la date prévue. Une simulation gardée ` +
         `dans ce navigateur, pas dans le fichier de voyage.`,
+      tide: () => `La marée compte à deux endroits. Aux escales qu'un seuil, une écluse, une barre ou un port qui assèche ` +
+        `n'ouvrent qu'autour de la pleine mer : leur accès « selon la marée », réglé sous l'escale, compte au pire ` +
+        `${TIDE_WAIT_HOURS} h d'attente, la pleine mer suivante, dans la marge et l'autonomie. Et aux passages où le courant ` +
+        `porte ou refoule : les courants forts du modèle, et les raz, passes et hauts-fonds connus des guides, notés en points ` +
+        `de vigilance « Courant » ou « Haut-fond ». L'heure se cale avec l'annuaire des marées, pas avec la carte.`,
       currents: () => `D'après Open-Meteo (modèle SMOC de Météo-France pour Copernicus Marine, mailles d'environ 8 km, ` +
         `marée comprise), aux dates de l'étape à ${CURRENTS_MARGIN_DAYS} jours près, en ${CURRENTS_YEAR} : une année ` +
         `suffit, les marées se répètent. Un point tous les ${CURRENTS_SPACING_NM} NM ; une zone : le courant y dépasse ` +
@@ -1761,7 +1774,7 @@
           }).bindTooltip(`<b>${one.manual ? 'Parcours manuel' : 'Parcours auto'} · de ${Math.round(first * step)} à ` +
             `${Math.round((last + 1) * step)} NM</b><br>` + POINTS_OF_SAIL.map((key, k) => `${SAIL_LOOK[key].name} ${tipPercent(shares[k])}`).join(' · ') +
             `<br><span class="small">Le vent de ${windStats.years[0]} à ${windStats.years[1]} aux dates de l'étape, par rapport au cap.</span>`,
-          { sticky: true }).addTo(statsPoints);
+          { sticky: true, className: 'wrap-tip' }).addTo(statsPoints);
         });
       });
       document.querySelector('.legend .allure-legend').hidden = !sailed;
@@ -2681,6 +2694,39 @@
         `${zone.maxKn.toLocaleString('fr-CH', { maximumFractionDigits: 1 })} nd, ${sense}.${reached}`;
     }
 
+    // The points of vigilance the tide decides: a race or a pass, a shoal.
+    const TIDE_TYPES = ['Courant', 'Haut-fond'];
+
+    // What the tide decides on the shown leg, in one place: its two stops' access and the wait it costs at worst,
+    // the points of vigilance where it matters; the strong currents between them (refreshCurrents). Each is typed
+    // where it belongs: the access under its stop, a point with the others.
+    function showTidePanel() {
+      const box = side.querySelector('.tide');
+      const route = shownRoute;
+      if (!box || !route) return;
+      const stopLine = (end, stop) => {
+        const access = stopAccess(stop);
+        return `<div>${end} : <b>${escapeHtml(stopName(stop))}</b>, ${access ? `accès ${access}` : 'accès inconnu'}.</div>`;
+      };
+      const waits = tideWaitHours(route.leg);
+      box.querySelector('.tide-stops').innerHTML = stopLine('Départ', route.leg.from) + stopLine('Arrivée', route.leg.to) +
+        (waits ? `<div>Au pire, ${formatHours(waits)} d'attente de la marée, comptées dans la marge et l'autonomie.</div>`
+          : `<div>L'accès se règle sous chaque escale, plus haut : « selon la marée » pour un seuil, une écluse, une barre, un port qui assèche.</div>`);
+      const points = (watchPoints.get(legKey(route)) ?? []).filter(point => TIDE_TYPES.includes(point.type));
+      const list = box.querySelector('.tide-points');
+      list.innerHTML = `<h4>Courants et hauts-fonds signalés</h4>` + (points.length
+        ? `<ul>${points.map((point, i) => `<li>${watchMarkHtml(point, 18)}<button type="button" class="tide-point" data-index="${i}">` +
+          `${escapeHtml(watchTitle(point))}</button><span class="small">${escapeHtml(point.level)}` +
+          `${point.recheck ? ', à revérifier' : ''}</span></li>`).join('')}</ul>`
+        : `<div class="small">Aucun point « Courant » ou « Haut-fond » sur l'étape : un raz, une passe ou un haut-fond connus des ` +
+          `guides s'ajoutent avec les points de vigilance, plus haut.</div>`);
+      list.querySelectorAll('.tide-point').forEach(button => button.addEventListener('click', () => {
+        const point = points[Number(button.dataset.index)];
+        map.panTo(point.at);
+        watchMarkerOf.get(point)?.openPopup();
+      }));
+    }
+
     function refreshCurrents(route, { retry = false } = {}) {
       const box = side.querySelector('.currents');
       if (shownRoute !== route || !box) return;
@@ -2707,14 +2753,14 @@
         zones.forEach(zone => L.marker(zone.at, {
           icon: L.divIcon({ className: 'current-mark', html: currentMarkHtml(zone, one.manual ? TRIAL_COLOR : ROUTE_COLOR), iconSize: [34, 46], iconAnchor: [17, 17] }),
           keyboard: false,
-        }).bindTooltip(`<b>Courant fort · ${name.toLowerCase()}</b><br>${zoneText(zone, one, route)}`, { maxWidth: 280 })
+        }).bindTooltip(`<b>Courant fort · ${name.toLowerCase()}</b><br>${zoneText(zone, one, route)}`, { className: 'wrap-tip' })
           .addTo(currentMarkers));
         return zones.length
           ? `<div${tone}>${name} : ${zones.length} zone${zones.length > 1 ? 's' : ''} de courant fort</div>` +
             `<ul>${zones.map(zone => `<li>${zoneText(zone, one, route)}</li>`).join('')}</ul>`
           : `<div${tone}>${name} : aucune zone de plus de ${String(STRONG_CURRENT_KN).replace('.', ',')} nd d'après le modèle.</div>`;
       });
-      box.innerHTML = `<h3>Courants forts${why('currents')}</h3>${lines.join('')}` +
+      box.innerHTML = `<h4>Courants forts sur la route${why('currents')}</h4>${lines.join('')}` +
         `<div class="small">Une zone : un passage à planifier avec l'annuaire des marées. Mailles de 8 km : les raz et les ` +
         `pointes n'y sont pas.</div>`;
     }
@@ -2867,6 +2913,7 @@
         (list.length ? `<div class="small save-note">Ils entrent dans le fichier de voyage avec « Enregistrer », en haut à droite.</div>` : '');
 
       showLegLinks(route);
+      showTidePanel();
       box.querySelector('.watch-add')?.addEventListener('click', () => {
         stopEditing();
         closeWatch();
