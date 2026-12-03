@@ -19,6 +19,8 @@
   <script src="places.js"></script>
   <script src="depth-grid.js"></script>
   <script src="route-wind.js"></script>
+  <script src="weather-routing.js"></script>
+  <script src="polar.js"></script>
   <script src="route-currents.js"></script>
   <script src="tide.js"></script>
   <script src="boat.js"></script>
@@ -402,6 +404,35 @@
     .route-table th:nth-child(2), .route-table td:nth-child(2) { text-align: left; }
     .route-table tbody tr { cursor: pointer; }
     .route-table tbody tr:hover { background: #f2f5f9; }
+    .routing .polar-block { display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 10px; align-items: start; margin: 6px 0 10px; }
+    .polar { display: block; width: 100%; height: auto; }
+    .polar .polar-ring { fill: none; stroke: var(--line); stroke-width: 0.8; }
+    .polar .polar-ray { stroke: var(--line); stroke-width: 0.8; stroke-dasharray: 2 2; }
+    .polar .polar-tick { fill: #5b6b7c; font-size: 8px; }
+    .polar .polar-wind { fill: #1d2b3a; font-size: 9px; font-weight: 700; }
+    .polar .polar-curve polyline { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+    .polar .polar-curve circle { fill: #fff; stroke: var(--ink); stroke-width: 1.4; }
+    .polar-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; color: #5b6b7c; font-size: 11px; }
+    .polar-legend span { display: inline-flex; gap: 3px; align-items: center; color: #1d2b3a; }
+    .polar-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+    .polar .polar-curve:hover polyline { stroke-width: 3; }
+    .polar-numbers { grid-column: 1 / -1; overflow-x: auto; font-size: 12px; }
+    .polar-block input { box-sizing: border-box; width: 50px; }
+    .polar-table { margin: 4px 0; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .polar-table caption { color: #5b6b7c; text-align: left; }
+    .polar-table th, .polar-table td { padding: 1px 4px; border-bottom: 1px solid #eef1f4; text-align: right; white-space: nowrap; }
+    .polar-table thead th { color: #5b6b7c; font-weight: 600; }
+    .polar-table tbody th { text-align: left; font-weight: 600; }
+    .routing-run { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+    .corridor { margin: 4px 0; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+    .corridor-key { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+    .routing-table { width: 100%; margin: 4px 0 8px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .routing-table th, .routing-table td { padding: 3px 4px; border-bottom: 1px solid #eef1f4; text-align: right; }
+    .routing-table thead th { color: #5b6b7c; font-size: 11px; font-weight: 600; vertical-align: bottom; }
+    .routing-table tbody th { text-align: left; font-weight: 600; white-space: nowrap; }
+    .routing-table .routing-best { background: #f3f6fa; font-style: italic; }
+    .corridor-label span { display: inline-block; padding: 1px 7px; border: 2px solid; border-radius: 10px; background: #fff; color: #1d2b3a;
+      font: 700 12px/1.3 system-ui, sans-serif; white-space: nowrap; transform: translate(-50%, -50%); }
     .plain-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
     .plain-actions button { padding: 4px 10px; border: 1px solid var(--route); border-radius: 3px; background: #fff; color: var(--route);
       font-size: 13px; cursor: pointer; }
@@ -455,6 +486,10 @@
     const cssColor = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const ROUTE_COLOR = cssColor('--route');
     const TRIAL_COLOR = cssColor('--trial');
+    // The routing's corridors, each in its own colour (apart from the routes', the points of sail's and the warnings'; told
+    // apart by a colour-blind eye), those of fewer departures together in grey.
+    const CORRIDOR_COLOURS = ['#c2185b', '#00a383', '#9a6b00', '#5c6bc0'];
+    const CORRIDOR_OTHERS = '#8a8f96';
     // The points of sail along a route, in the order of a point's shares (route-wind.js, POINTS_OF_SAIL), each with
     // the side of the boat its petal stands on, in degrees clockwise from the bow; light air has none.
     const SAIL_LOOK = {
@@ -605,10 +640,6 @@
 
     const side = document.querySelector('.side');
     const bar = document.querySelector('.bar');
-    // A white edge under the shown leg's routes, kept below every line: the leg stands out on any
-    // base and its routes keep their own colours (a coloured band changed them, and a yellow one
-    // was the warning signs' colour).
-    const legHighlight = L.polyline([], { color: '#fff', weight: 8, opacity: 0.9, interactive: false });
     const drawn = L.layerGroup().addTo(map);
     const statsPoints = L.layerGroup();
     // A message shown or closed above the map changes its height: Leaflet has to be told.
@@ -633,6 +664,10 @@
         `<div class="watch-legend" hidden>${WATCH_LEVELS.map(level =>
           `<span>${watchMarkHtml({ type: 'Autre', level, recheck: false }, 16)}${level}</span>`).join('')}</div>` +
         `<div class="watch-legend" hidden>Points de vigilance : cliquer pour le détail ; « ? », à revérifier</div>` +
+        `<div class="routing-legend" hidden><svg viewBox="0 0 28 12"><line x1="0" y1="9" x2="28" y2="3" stroke="${CORRIDOR_COLOURS[0]}" ` +
+        `stroke-width="1.5" opacity="0.5"/><line x1="0" y1="6" x2="28" y2="6" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="3.5"/></svg>` +
+        `Routages sur les vents passés : en fin, la route la plus rapide de chaque départ ; en gras, la route type de son couloir, ` +
+        `sa lettre et sa part des départs</div>` +
         `<div class="tide-legend" hidden><svg viewBox="0 0 14 36" style="height: 18px"><rect x="1" y="1" width="12" height="34" rx="3" ` +
         `fill="#fff" stroke="${cssColor('--tide')}" stroke-width="2"/><rect x="3" y="18" width="8" height="15" rx="1.5" ` +
         `fill="${cssColor('--tide')}"/></svg>Marée au port, à l'heure de la frise : hauteur au-dessus du zéro des cartes, ` +
@@ -1103,7 +1138,8 @@
       stopZoneEditing();
       closeCandidate();
       shownRoute = null;
-      legHighlight.remove();
+      routingLayer.clearLayers();
+      document.querySelector('.legend .routing-legend').hidden = true;
       tideGaugeLayer.clearLayers();
       hideStatsPoints();
       currentMarkers.clearLayers();
@@ -1129,7 +1165,6 @@
       scheduleTimeline();
       fadeOthers();
       markTabs();
-      legHighlight.setLatLngs(highlightPaths(route)).addTo(map).bringToBack();
       if (trials.has(legKey(route)) && !editing) manualWind(route);
       autoWind(route);
       renderLeg(route);
@@ -1330,15 +1365,10 @@
 
     // The leg's routes: its auto route, and its manual one when it has one.
     const legPaths = route => (trials.has(legKey(route)) ? [route.path, trials.get(legKey(route)).path] : [route.path]);
-    // The white band goes under the routes the map shows, none when both are hidden.
-    const highlightPaths = route => [
-      ...(view.shown.auto ? [route.path] : []),
-      ...(view.shown.manual && trials.has(legKey(route)) ? [trials.get(legKey(route)).path] : []),
-    ];
 
     // A leg's panel in parts, one shown at a time under its tabs; the part chosen stays from leg to leg.
-    const LEG_PARTS = [['leg', 'Étape'], ['stops', 'Escales'], ['trial', 'Parcours'], ['wind', 'Vent'], ['tide', 'Marée et courants'],
-      ['watch', 'Vigilance'], ['links', 'Exporter']];
+    const LEG_PARTS = [['leg', 'Étape'], ['stops', 'Escales'], ['trial', 'Parcours'], ['wind', 'Vent'], ['routing', 'Routage'],
+      ['tide', 'Marée et courants'], ['watch', 'Vigilance'], ['links', 'Exporter']];
     let legPart = 'leg';
 
     function renderLeg(route) {
@@ -1372,6 +1402,7 @@
         part('trial', `<div class="route-points"></div><div class="trial"></div>`) +
         part('wind', `<div class="wind-block"></div>` +
           `<p class="credit">Vent : statistiques d'Open-Meteo.com (CC BY 4.0), pas une prévision.</p>`) +
+        part('routing', `<div class="routing"></div>`) +
         part('tide', `<div class="tide"><h3>Marée et courants${why('tide')}</h3><div class="small tide-key" hidden>PM : pleine mer · BM : basse ` +
         `mer · hauteurs au-dessus du zéro des cartes, heures UTC · la flèche : de combien la mer monte ou baisse ensuite, ` +
         `jusqu'à la pleine ou la basse mer suivante</div><div class="tide-stops small"></div>` +
@@ -1387,6 +1418,7 @@
       showTrialPanel();
       showWatchPanel();
       renderWindBlock(route);
+      refreshRouting(route);
       showLegLinks(route);
       listenDelay(route);
       listenLegEdit(route);
@@ -1407,6 +1439,313 @@
       });
       refreshCurrents(route, { retry: true });
       showDelayFigures();
+    }
+
+    // The routing over past winds, in a leg's « Routage » tab: for each departure of the ensemble — every day a week
+    // either side of the planned one, in each year of the wind's archive — the fastest way by sea in that year's hourly
+    // wind with the boat's polar; the routes grouped into corridors; the auto and manual routes and each corridor's
+    // typical route sailed in the same winds. The archive's hours over a lattice of the region are asked by a button,
+    // kept in the browser, and the routing computed again on its own once they are all kept (weather-routing.js, in
+    // sea-worker.js). To see what the weather of these dates tends to favour, not a route to sail.
+    const ROUTING_DAYS = 7;
+    // The archive's window: the departures' week either side, and the leg's planned days after the last of them.
+    const routingWindow = () => ({ years: windStats.years, marginDays: ROUTING_DAYS });
+    const ROUTING_LATTICE_POINTS = 100;
+    // A route counts among the fastest of a departure within this share of the best.
+    const ROUTING_NEAR = 0.05;
+    const CORRIDOR_LEAST = 0.05;
+    const COMPASS_SIDES = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+    const COMPASS_WINDS = ['nord', 'nord-nord-est', 'nord-est', 'est-nord-est', 'est', 'est-sud-est', 'sud-est', 'sud-sud-est',
+      'sud', 'sud-sud-ouest', 'sud-ouest', 'ouest-sud-ouest', 'ouest', 'ouest-nord-ouest', 'nord-ouest', 'nord-nord-ouest'];
+    const routingLayer = L.layerGroup().addTo(map);
+    const routings = new Map();
+
+    function routingKey(route) {
+      const { leg } = route;
+      const trial = trials.get(legKey(route));
+      return [legKey(route), formatPoints([leg['Position embarquement'], leg['Position débarquement']]), leg['Départ prévu'],
+        leg['Arrivée prévue'], departureHour, boat.polarPct, boat.motorKn, boat.motorSpeedKn, boat.upwind,
+        dayLegs.has(legKey(route)) ? 'jour' : 'continu', formatPoints(route.path),
+        trial?.path && trial.mode === ROUTE_MODES.sea ? formatPoints(trial.path) : 'sans manuel'].join('|');
+    }
+
+    const routeWithRoutingKey = key => [...legRoutes.values()].find(route => routingKey(route) === key);
+
+    // The leg's ends and routes with room around, within the coast mask.
+    function routingBounds(route) {
+      const trial = trials.get(legKey(route));
+      const points = [route.leg['Position embarquement'], route.leg['Position débarquement'], ...route.path, ...(trial?.path ?? [])];
+      const lats = points.map(([lat]) => lat);
+      const lons = points.map(([, lon]) => lon);
+      const room = Math.max(0.6, 0.25 * Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons)));
+      return {
+        south: Math.max(Math.min(...lats) - room, coast.north - coast.height * coast.dlat),
+        north: Math.min(Math.max(...lats) + room, coast.north),
+        west: Math.max(Math.min(...lons) - room, coast.west),
+        east: Math.min(Math.max(...lons) + room, coast.west + coast.width * coast.dlon),
+      };
+    }
+
+    // The archive's points over the region, on its own grid of 0.25°, spaced so that about ROUTING_LATTICE_POINTS of them
+    // lie at sea or on the coast; those all inland are not asked, their neighbours stand for them.
+    function routingLattice(bounds) {
+      for (const step of [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]) {
+        const north = Math.ceil(bounds.north / step) * step;
+        const west = Math.floor(bounds.west / step) * step;
+        const rows = Math.round((north - Math.floor(bounds.south / step) * step) / step) + 1;
+        const cols = Math.round((Math.ceil(bounds.east / step) * step - west) / step) + 1;
+        const asked = new Uint8Array(rows * cols);
+        const half = step / 2;
+        for (let i = 0; i < asked.length; i++) {
+          const [lat, lon] = [north - Math.floor(i / cols) * step, west + (i % cols) * step];
+          asked[i] = [-1, -0.5, 0, 0.5, 1].some(a => [-1, -0.5, 0, 0.5, 1].some(b => maskLevel(coast, lat + a * half, lon + b * half) < 192)) ? 1 : 0;
+        }
+        if (asked.reduce((a, b) => a + b, 0) <= ROUTING_LATTICE_POINTS || step === 2) return { north, west, step, rows, cols, asked };
+      }
+    }
+
+    // Every day a week either side of the planned departure, at the departure hour, in each year of the archive; a leg
+    // sailed by day stops from sunset to sunrise (SunCalc in the middle of its auto route).
+    function routingDepartures(route) {
+      const { leg } = route;
+      const { years: [first, last], marginDays } = routingWindow();
+      const middle = route.path[Math.floor(route.path.length / 2)];
+      const windowDays = plannedHours(leg) / 24 + 2 * marginDays;
+      const byDay = dayLegs.has(legKey(route)) && typeof SunCalc !== 'undefined';
+      const departures = [];
+      for (let year = first; year <= last; year++) {
+        const start = utcDate(shiftedDate(leg['Départ prévu'], year, -marginDays)).getTime();
+        const nights = byDay ? Array.from({ length: windowDays }, (_, d) => {
+          const noon = new Date(start + d * DAY + 12 * HOUR);
+          const { sunset } = SunCalc.getTimes(noon, ...middle);
+          const { sunrise } = SunCalc.getTimes(new Date(noon.getTime() + DAY), ...middle);
+          return [(sunset - start) / HOUR, (sunrise - start) / HOUR];
+        }).filter(([sunset, sunrise]) => Number.isFinite(sunset) && Number.isFinite(sunrise)) : null;
+        for (let d = -ROUTING_DAYS; d <= ROUTING_DAYS; d++) {
+          departures.push({ year, date: shiftedDate(leg['Départ prévu'], year, d), departs: (marginDays + d) * 24 + departureHour, nights });
+        }
+      }
+      return departures;
+    }
+
+    function computeRouting(route) {
+      const key = routingKey(route);
+      const entry = { done: 0, total: 0, pause: 0, phase: 'wind', result: null, error: null };
+      routings.set(key, entry);
+      const refresh = () => refreshRouting(routeWithRoutingKey(key));
+      const bounds = routingBounds(route);
+      const lattice = routingLattice(bounds);
+      entry.lattice = { points: lattice.asked.reduce((a, b) => a + b, 0), step: lattice.step };
+      latticeWind(lattice, route.leg, routingWindow(), {
+        onProgress: (done, total, pause) => {
+          Object.assign(entry, { done, total, pause: pause ?? 0 });
+          refresh();
+        },
+        cancelled: () => !routeWithRoutingKey(key),
+      }).then(fields => {
+        entry.phase = 'routes';
+        refresh();
+        const trial = trials.get(legKey(route));
+        const [from, to] = [route.leg['Position embarquement'], route.leg['Position débarquement']];
+        const job = {
+          bounds,
+          table: polarTable(BOAT_POLAR, boat),
+          from,
+          to,
+          departures: routingDepartures(route),
+          fields,
+          gapNm: Math.max(10, 0.1 * map.distance(from, to) / METERS_PER_NM),
+          reference: route.path,
+          fixed: [{ name: 'auto', path: route.path },
+            ...(trial?.path && trial.mode === ROUTE_MODES.sea ? [{ name: 'manual', path: trial.path }] : [])],
+        };
+        return seaJob('routing', job, Object.values(fields).flatMap(field => [field.u.buffer, field.v.buffer]));
+      }).then(result => {
+        entry.result = { ...result, gapNm: Math.max(10, 0.1 * map.distance(route.leg['Position embarquement'], route.leg['Position débarquement']) / METERS_PER_NM) };
+      }, error => {
+        entry.error = error;
+      }).finally(refresh);
+    }
+
+    // The corridors as shown: each its letter, colour, side and share of the departures; the smallest grouped together.
+    function shownCorridors(result) {
+      const total = result.runs.length;
+      const own = result.corridors.filter((corridor, c) => c < CORRIDOR_COLOURS.length && corridor.members.length / total >= CORRIDOR_LEAST);
+      const rest = result.corridors.filter(corridor => !own.includes(corridor)).flatMap(corridor => corridor.members);
+      // Placed from the auto route: a straight line between the ends may cross the land.
+      const sideName = side => {
+        const widest = `jusqu'à ${Math.round(side.widestNm)} NM`;
+        if (side.meanNm < result.gapNm / 2) return `le long du parcours auto${side.widestNm >= 5 ? `, ${widest} de lui` : ''}`;
+        const name = COMPASS_SIDES[Math.round(side.bearing / 45) % 8];
+        return `${/^[eo]/.test(name) ? 'à l\'' : 'au '}${name} du parcours auto, ${widest}`;
+      };
+      return [
+        ...own.map((corridor, c) => ({ ...corridor, letter: 'ABCD'[c], colour: CORRIDOR_COLOURS[c], name: sideName(corridor.side),
+          share: corridor.members.length / total, fixedName: `corridor-${result.corridors.indexOf(corridor)}` })),
+        ...(rest.length ? [{ members: rest, letter: '', colour: CORRIDOR_OTHERS, name: 'autres routes', share: rest.length / total }] : []),
+      ];
+    }
+
+    const median = values => {
+      const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+      if (!sorted.length) return NaN;
+      const middle = sorted.length / 2;
+      return Number.isInteger(middle) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[Math.floor(middle)];
+    };
+    const quantile = (values, q) => {
+      const sorted = values.map(value => value ?? Infinity).sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+    };
+    const windFrom = degrees => {
+      const name = COMPASS_WINDS[Math.round(degrees / 22.5) % 16];
+      return /^[eo]/.test(name) ? `d'${name}` : `du ${name}`;
+    };
+    const sharesText = shares => [['close', 'près'], ['reach', 'travers'], ['run', 'portant'], ['motor', 'moteur']]
+      .map(([key, name]) => `${name} ${Math.round(shares[key] * 100)} %`).join(' · ');
+
+    function corridorHtml(corridor, result) {
+      const runs = corridor.members.map(i => result.runs[i]);
+      const hours = runs.map(run => run.sailed.hours);
+      const mean = key => median(runs.map(run => run.sailed[key]));
+      const shares = Object.fromEntries(['close', 'reach', 'run', 'motor'].map(key => [key, median(runs.map(run => run.sailed.shares[key]))]));
+      const winds = runs.map(run => run.sailed.wind).filter(Boolean);
+      const u = winds.reduce((sum, wind) => sum - Math.sin(wind.from * Math.PI / 180), 0);
+      const v = winds.reduce((sum, wind) => sum - Math.cos(wind.from * Math.PI / 180), 0);
+      const from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+      return `<div class="corridor"><div><i class="corridor-key" style="background: ${corridor.colour}"></i>` +
+        `<b>${corridor.letter ? `${corridor.letter} · ` : ''}${corridor.name}</b> : la plus rapide de ` +
+        `<b>${Math.round(corridor.share * 100)} %</b> des départs (${runs.length} sur ${result.runs.length})</div>` +
+        `<div class="small">${whole(formatHours(median(hours)))} en médiane, de ${whole(formatHours(Math.min(...hours)))} ` +
+        `à ${whole(formatHours(Math.max(...hours)))} · au moteur ${whole(formatHours(mean('motorHours')))} · ` +
+        `force 6 et plus ${whole(formatHours(mean('strongHours')))}<br>${sharesText(shares)} · vent surtout ` +
+        `${windFrom(from)}, ${Math.round(median(winds.map(wind => wind.knots)))} nd en moyenne</div></div>`;
+    }
+
+    // Each route chosen before leaving, sailed in every departure's wind, against the fastest of that departure.
+    function routingTableHtml(route, result, corridors) {
+      const sailed = name => result.fixed.find(one => one.name === name)?.sailed.map(one => one?.hours ?? null);
+      const rows = [
+        { name: 'Parcours auto', hours: sailed('auto'), tone: '' },
+        ...(sailed('manual') ? [{ name: 'Parcours manuel', hours: sailed('manual'), tone: ' class="manual-text"' }] : []),
+        ...corridors.filter(corridor => corridor.letter).map(corridor => ({
+          name: `<i class="corridor-key" style="background: ${corridor.colour}"></i>Route type ${corridor.letter}`, hours: sailed(corridor.fixedName), tone: '' })),
+        { name: 'Choisie le jour du départ', hours: result.runs.map(run => run.sailed.hours), tone: ' class="routing-best"' },
+      ];
+      const best = result.runs.map((_, s) => Math.min(...rows.map(row => row.hours[s] ?? Infinity)));
+      const cells = row => {
+        const late = row.hours.map((hours, s) => (hours ?? Infinity) - best[s]);
+        const near = row.hours.filter((hours, s) => hours != null && hours <= best[s] * (1 + ROUTING_NEAR)).length / row.hours.length;
+        const slow = quantile(row.hours, 0.9);
+        return `<td>${whole(formatHours(median(row.hours)))}</td>` +
+          `<td>${Number.isFinite(slow) ? whole(formatHours(slow)) : 'au-delà des archives'}</td>` +
+          `<td>${Math.round(near * 100)} %</td><td>${median(late) < 0.5 ? '—' : `+${whole(formatHours(median(late)))}`}</td>`;
+      };
+      return `<h4>Choisir la route avant de partir${why('routingTable')}</h4>` +
+        `<table class="routing-table"><thead><tr><th></th><th>Médiane</th><th>9 départs sur 10 en moins de</th>` +
+        `<th>La plus rapide, à ${ROUTING_NEAR * 100} % près</th><th>Perd en médiane</th></tr></thead><tbody>` +
+        rows.map(row => `<tr${row.tone}><th>${row.name}</th>${cells(row)}</tr>`).join('') + `</tbody></table>`;
+    }
+
+    function routingHtml(route) {
+      const { leg } = route;
+      const [first, last] = windStats.years;
+      const count = (last - first + 1) * (2 * ROUTING_DAYS + 1);
+      const intro = `<h3>Routage sur les vents passés${why('routing')}</h3>` +
+        `<p class="small">Pour se projeter : les routes les plus rapides de ${count} départs, un par jour du ` +
+        `${dayMonth(leg['Départ prévu'], -ROUTING_DAYS)} au ${dayMonth(leg['Départ prévu'], ROUTING_DAYS)} de ${first} à ${last}, ` +
+        `chacun dans le vent heure par heure de son année, avec la polaire du bateau. Ce que la météo de ces dates tend à ` +
+        `favoriser, pas une route à suivre.</p>`;
+      const drawn = polarHtml(BOAT_POLAR, boat);
+      const polar = `<div class="polar-block">${drawn.figure}<div class="small">` +
+        `<b>Polaire</b> : ${escapeHtml(BOAT_POLAR.source)}, prise à ${field('polarPct', boat.polarPct, 30, 120, 5)} %${why('polar')}<br>` +
+        `Sous ${boat.motorKn} nd de vent, moteur à ${String(boat.motorSpeedKn).replace('.', ',')} nd` +
+        `${boat.upwind === 'moteur' ? ', et au près' : ''} (réglages du bateau, onglet « Voyage »).</div>${drawn.numbers}</div>`;
+      if (route.auto.mode !== ROUTE_MODES.sea) return intro + `<p class="small">Pas de routage pour une étape en ligne droite (canal).</p>`;
+      if (route.auto.pending || !coast) return intro + `<p class="small">En attente du parcours auto, calculé par la mer.</p>`;
+      const entry = routings.get(routingKey(route));
+      if (!entry) {
+        return intro + polar + `<div class="routing-run"><button type="button" class="routing-start">Calculer les routages</button>` +
+          `<span class="small routing-cost">…</span></div>`;
+      }
+      if (entry.error) {
+        return intro + polar + `<div class="warning">${escapeHtml(weatherErrorMessage(entry.error, `Routage impossible : ${entry.error.message}.`))}</div>` +
+          `<button type="button" class="routing-start">Recommencer</button>`;
+      }
+      if (!entry.result) {
+        const text = entry.phase === 'wind'
+          ? `Vent de la région, ${entry.lattice.points} points : ${entry.done} / ${entry.total || '…'} requêtes` +
+            (entry.pause ? ` · pause imposée par le quota Open-Meteo, ${entry.pause} s` : '')
+          : `Routes des ${count} départs en calcul…`;
+        return intro + polar + progressBar(entry.phase === 'wind' && entry.total ? entry.done / entry.total : 1, text);
+      }
+      const corridors = shownCorridors(entry.result);
+      return intro + polar +
+        `<h4>Par où passent les routes les plus rapides</h4>` + corridors.map(corridor => corridorHtml(corridor, entry.result)).join('') +
+        routingTableHtml(route, entry.result, corridors) +
+        `<p class="credit">Vent : archives d'Open-Meteo.com (CC BY 4.0), ${entry.lattice.points} points à ${String(entry.lattice.step).replace('.', ',')}° ` +
+        `d'écart ; routes sur une grille de ${entry.result.grid.cellNm} NM.</p>`;
+    }
+
+    function refreshRouting(route) {
+      if (!route || shownRoute !== route) return;
+      drawRouting(route);
+      const box = side.querySelector('.routing');
+      if (!box) return;
+      box.innerHTML = routingHtml(route);
+      box.querySelector('[data-boat="polarPct"]')?.addEventListener('change', event => {
+        const share = Number(event.target.value);
+        if (!Number.isInteger(share) || share < 30 || share > 120) return;
+        boat = { ...boat, polarPct: share };
+        markModified();
+        refreshRouting(route);
+      });
+      box.querySelector('.routing-start')?.addEventListener('click', () => {
+        computeRouting(route);
+        refreshRouting(route);
+      });
+      const cost = box.querySelector('.routing-cost');
+      if (cost) {
+        const lattice = routingLattice(routingBounds(route));
+        latticeMissing(lattice, route.leg, routingWindow()).then(({ missing, calls }) => {
+          if (shownRoute !== route || routings.has(routingKey(route))) return;
+          // All kept from an earlier visit: a few seconds, nothing asked.
+          if (!missing) {
+            computeRouting(route);
+            refreshRouting(route);
+            return;
+          }
+          cost.textContent = `vent de ${lattice.asked.reduce((a, b) => a + b, 0)} points de la région, environ ` +
+            `${calls.toLocaleString('fr-CH')} requêtes à Open-Meteo, ${Math.max(1, Math.round(calls / QUOTA_PER_MINUTE))} min la première ` +
+            `fois, puis gardé dans le navigateur`;
+        });
+      }
+    }
+
+    // The routes of every departure, thin in their corridor's colour; each corridor's typical route over them, its
+    // letter and share on it.
+    function drawRouting(route) {
+      routingLayer.clearLayers();
+      document.querySelector('.legend .routing-legend').hidden = true;
+      const entry = routings.get(routingKey(route));
+      if (!entry?.result || shownRoute !== route) return;
+      const corridors = shownCorridors(entry.result);
+      const colourOf = new Map(corridors.flatMap(corridor => corridor.members.map(i => [i, corridor.colour])));
+      entry.result.runs.forEach((run, i) =>
+        L.polyline(run.path, { color: colourOf.get(i), weight: 1.5, opacity: 0.3, interactive: false }).addTo(routingLayer));
+      corridors.filter(corridor => corridor.letter).forEach(corridor => {
+        const path = entry.result.runs[corridor.medoid].path;
+        L.polyline(path, { color: corridor.colour, weight: 3.5, opacity: 0.95 })
+          .bindTooltip(`<b>Route type ${corridor.letter}, ${corridor.name}</b><br>la plus rapide de ${Math.round(corridor.share * 100)} % des départs`)
+          .addTo(routingLayer);
+        const middle = path[Math.floor(path.length / 2)];
+        L.marker(middle, {
+          icon: L.divIcon({ className: 'corridor-label', html: `<span style="border-color: ${corridor.colour}">` +
+            `${corridor.letter} · ${Math.round(corridor.share * 100)} %</span>`, iconSize: null }),
+          interactive: false,
+          keyboard: false,
+        }).addTo(routingLayer);
+      });
+      document.querySelector('.legend .routing-legend').hidden = false;
     }
 
     function showLegLinks(route) {
@@ -1538,6 +1877,25 @@
     ];
 
     const EXPLANATIONS = {
+      routing: () => `Chaque départ du bateau, un par jour une semaine avant et après la date prévue, dans chacune des années ` +
+        `des archives, rencontre le vent qui a soufflé ces jours-là, heure par heure (Open-Meteo, réanalyse ERA5 du ` +
+        `CEPMMT, mailles d'environ 25 km, sur une grille de la région). Pour chacun, la carte cherche la route la plus ` +
+        `rapide par la mer : elle avance depuis le départ, de maille en maille, en gardant pour chaque maille l'heure la ` +
+        `plus tôt où le bateau peut l'atteindre, puis remonte depuis l'arrivée pour lire le chemin. La vitesse vient de la ` +
+        `polaire ; plus près du vent que l'angle de remontée, le bateau tire des bords ; sous le seuil, il est au moteur. ` +
+        `Les routes voisines forment un couloir ; sa route type est la plus proche des autres. Le calcul connaît l'avenir ` +
+        `parfaitement, ce qu'aucune prévision ne fait au-delà de 5 à 7 jours ; il ignore le courant, la mer et la fatigue, ` +
+        `et les mailles lissent les effets de côte (accélérations des détroits, brises, caps). Ce qu'il montre : quels ` +
+        `passages la météo de ces dates favorise, et combien. La route se décide sur la prévision du jour.`,
+      routingTable: () => `Chaque ligne : une route choisie avant de partir, naviguée dans le vent de chacun des départs. ` +
+        `« La plus rapide, à ${ROUTING_NEAR * 100} % près » : la part des départs où elle arrive au plus ${ROUTING_NEAR * 100} % après la ` +
+        `meilleure de toutes ; « Perd en médiane » : son retard sur cette meilleure. La dernière ligne, chaque départ sur sa ` +
+        `propre route la plus rapide, dit ce que vaut de choisir le jour même, avec une prévision parfaite.`,
+      polar: () => `Les vitesses d'un certificat de jauge supposent une carène propre, des voiles neuves et un équipage ` +
+        `qui règle sans cesse, en eau plate. Un croiseur chargé, génois enroulé et pilote automatique, en fait moins : ` +
+        `le routage en prend cette part, à régler. Au-delà de ${BOAT_POLAR.tws.at(-1)} nd de vent, les vitesses restent celles de ` +
+        `${BOAT_POLAR.tws.at(-1)} nd : on réduit la toile. Le certificat est celui d'un autre HR 352 que le nôtre, aux voiles ` +
+        `mesurées en 2012 et 2022. Le reste de la carte compte toujours à la vitesse moyenne des réglages du bateau.`,
       beaufort: () => `Les couleurs des roses suivent l'échelle de Beaufort :` +
         `<table><tr><th>Force</th><th></th><th>Vent (nd)</th><th>Vagues (m)</th><th>La mer</th></tr>` +
         BEAUFORT.map(([force, name, lowest, knots, waves, sea]) => {
@@ -2231,7 +2589,6 @@
       markTabs();
       fadeOthers();
       if (shownRoute === route) {
-        legHighlight.setLatLngs(highlightPaths(route));
         const distances = side.querySelector('.leg-distances');
         if (distances) distances.innerHTML = legDistances(route);
         showLegLinks(route);
@@ -3581,7 +3938,7 @@
     let worker = null;
     let workerJobs = 0;
     const workerWaiting = new Map();
-    function seaJob(type, payload) {
+    function seaJob(type, payload, transfer = []) {
       if (!worker) {
         worker = new Worker('sea-worker.js');
         worker.onmessage = ({ data }) => {
@@ -3595,7 +3952,7 @@
       const id = ++workerJobs;
       return new Promise((resolve, reject) => {
         workerWaiting.set(id, { resolve, reject });
-        worker.postMessage({ id, type, ...payload });
+        worker.postMessage({ id, type, ...payload }, transfer);
       });
     }
 
@@ -4727,7 +5084,6 @@
       auto: ['Parcours auto', () => [...legRoutes.values()].map(route => route.line)],
       manual: ['Parcours manuels et leurs passages', () => [...trials.values()].flatMap(trial => [trial.line, trial.markers])],
       numbers: ['Numéros des étapes', () => [...legRoutes.values()].map(route => route.number)],
-      highlight: ['Bord blanc sous l\'étape montrée', () => (shownRoute ? [legHighlight] : [])],
       wind: ['Allures le long de la route', () => (shownRoute ? [statsPoints] : [])],
       currents: ['Courants forts', () => [currentMarkers]],
       tide: ['Marée aux ports (jauges)', () => [tideGaugeLayer]],
@@ -4735,6 +5091,7 @@
       stops: ['Escales, zones et candidats', () => [stopLayer]],
       watch: ['Points de vigilance', () => [watchMarkers]],
       boat: ['Voilier à la date de la frise', () => [boatMarker]],
+      routing: ['Routages sur les vents passés', () => [routingLayer]],
     };
     const VIEW_KEY = 'map-view';
     const view = {
@@ -4798,6 +5155,9 @@
         `text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="${ROUTE_COLOR}">07</text>`)],
       ['ranges', toolSvg(`<path d="M2.5 15C6 6 12 4 17.5 5M2.5 15c5-1 11-3 15-10" stroke="${ROUTE_COLOR}" stroke-width="1.6" ` +
         `stroke-dasharray="3 2.2"/>`)],
+      ['routing', toolSvg(`<path d="M2.5 16C5 9 11 6 17.5 4" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="2.2"/>` +
+        `<path d="M2.5 16C8 14 13 11 17.5 4" stroke="${CORRIDOR_COLOURS[1]}" stroke-width="2.2"/>` +
+        `<path d="M2.5 16C4 11 8 8 17.5 4M2.5 16C9 15.5 14 12 17.5 4" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="0.8" opacity="0.5"/>`)],
       null,
       ['wind', sailIconSvg('reachStarboard', ROUTE_COLOR, 0, 20).replace('viewBox="-18 -18 36 36"', 'viewBox="-13 -13 26 26"')],
       ['currents', toolSvg(`<circle cx="10" cy="10" r="8.2" fill="#fff" stroke="${ROUTE_COLOR}" stroke-width="1.6"/>` +
@@ -4912,7 +5272,6 @@
     window.addEventListener('resize', () => capture.on && sizeCaptureMap());
 
     function applyView() {
-      if (shownRoute) legHighlight.setLatLngs(highlightPaths(shownRoute));
       const layers = partLayers();
       for (const layer of layers) {
         if (viewHides(layer) && map.hasLayer(layer)) {

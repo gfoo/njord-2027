@@ -192,3 +192,130 @@ async function routeWindStats(path, leg, settings, { onProgress, cancelled } = {
     },
   };
 }
+
+// The wind over a lattice of points around a leg, for the routing over past winds (weather-routing.js): each year's
+// window, hour by hour, as u and v (knots towards east and north). Several points a request; each point's hours
+// kept in the browser like a route's (`lattice|…`). The points the lattice does not ask (inland) are filled from
+// their neighbours.
+const LATTICE_BATCH = 10;
+
+function unpackAligned(text) {
+  const bytes = Uint8Array.from(atob(text), char => char.charCodeAt(0));
+  const count = bytes.length / 2;
+  const speed = new Float32Array(count).fill(NaN);
+  const direction = new Float32Array(count).fill(NaN);
+  for (let i = 0; i < count; i++) {
+    if (bytes[2 * i] === 255) continue;
+    speed[i] = bytes[2 * i] / 4;
+    direction[i] = bytes[2 * i + 1] * 2;
+  }
+  // A missing hour takes the nearest hour the archive gave.
+  for (let i = 0, last = -1; i < count; i++) {
+    if (!Number.isNaN(speed[i])) {
+      last = i;
+      continue;
+    }
+    let next = i + 1;
+    while (next < count && Number.isNaN(speed[next])) next++;
+    const source = last < 0 ? next : next >= count ? last : i - last <= next - i ? last : next;
+    if (source >= 0 && source < count) [speed[i], direction[i]] = [speed[source], direction[source]];
+  }
+  return { speed, direction };
+}
+
+// The archive's windows and each asked point's key in the browser's storage, year by year.
+function latticePlan(lattice, leg, { years: [first, last], marginDays }) {
+  const years = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const place = i => [lattice.north - Math.floor(i / lattice.cols) * lattice.step, lattice.west + (i % lattice.cols) * lattice.step];
+  const points = [...lattice.asked.keys()].filter(i => lattice.asked[i]);
+  const windows = Object.fromEntries(years.map(year => [year, {
+    start: shiftedDate(leg['Départ prévu'], year, -marginDays),
+    end: shiftedDate(leg['Arrivée prévue'], year, marginDays),
+  }]));
+  const days = (Date.parse(windows[first].end) - Date.parse(windows[first].start)) / 86_400_000 + 1;
+  const keyOf = (i, { start, end }) => `lattice|${place(i).map(x => x.toFixed(2)).join(',')}|${start}|${end}`;
+  return { years, place, points, windows, days, keyOf };
+}
+
+// How many of the lattice's points, year by year, the browser does not keep yet, and what asking them costs in
+// Open-Meteo's calls.
+async function latticeMissing(lattice, leg, settings) {
+  const { years, points, windows, days, keyOf } = latticePlan(lattice, leg, settings);
+  let missing = 0;
+  for (const year of years) {
+    for (const i of points) if (typeof await storeGet(keyOf(i, windows[year])) !== 'string') missing++;
+  }
+  return { missing, calls: missing * Math.ceil(days / 14) };
+}
+
+async function latticeWind(lattice, leg, settings, { onProgress, cancelled } = {}) {
+  const { rows, cols, asked } = lattice;
+  const { years, place, points, windows, days, keyOf } = latticePlan(lattice, leg, settings);
+  const packed = {};
+  const missing = [];
+  for (const year of years) {
+    for (const i of points) {
+      const key = keyOf(i, windows[year]);
+      const kept = await storeGet(key);
+      if (typeof kept === 'string') packed[key] = kept;
+      else missing.push({ year, i, key });
+    }
+  }
+  const batches = [];
+  for (const year of years) {
+    const ofYear = missing.filter(job => job.year === year);
+    for (let k = 0; k < ofYear.length; k += LATTICE_BATCH) batches.push(ofYear.slice(k, k + LATTICE_BATCH));
+  }
+  let done = 0;
+  const pacing = { cancelled, onWait: pause => onProgress?.(done, batches.length, pause) };
+  onProgress?.(0, batches.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const batch = batches[next++];
+      const { start, end } = windows[batch[0].year];
+      const params = new URLSearchParams({
+        latitude: batch.map(({ i }) => place(i)[0].toFixed(2)).join(','),
+        longitude: batch.map(({ i }) => place(i)[1].toFixed(2)).join(','),
+        start_date: start,
+        end_date: end,
+        hourly: 'wind_speed_10m,wind_direction_10m',
+        wind_speed_unit: 'kn',
+        timezone: 'UTC',
+      });
+      let answer;
+      for (let attempt = 1; !answer; attempt++) {
+        try {
+          answer = await fetchJson(`${ARCHIVE_URL}?${params}`, batch.length * Math.ceil(days / 14), pacing);
+        } catch (error) {
+          if (!(error.status === 429 && /concurrent/i.test(error.reason)) || attempt === ROUTE_WIND_RETRIES) throw error;
+          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+      const located = Array.isArray(answer) ? answer : [answer];
+      for (const [k, { key }] of batch.entries()) {
+        const { hourly } = located[k];
+        packed[key] = packHours(hourly.wind_speed_10m, hourly.wind_direction_10m);
+        await storeSet(key, packed[key]);
+      }
+      onProgress?.(++done, batches.length);
+    }
+  };
+  await Promise.all(Array.from({ length: ROUTE_WIND_WORKERS }, worker));
+  const hours = days * 24;
+  return Object.fromEntries(years.map(year => {
+    const u = new Float32Array(rows * cols * hours);
+    const v = new Float32Array(rows * cols * hours);
+    for (const i of points) {
+      const { speed, direction } = unpackAligned(packed[keyOf(i, windows[year])]);
+      for (let h = 0; h < hours; h++) {
+        const towards = (direction[h] + 180) * Math.PI / 180;
+        u[i * hours + h] = speed[h] * Math.sin(towards);
+        v[i * hours + h] = speed[h] * Math.cos(towards);
+      }
+    }
+    const field = { north: lattice.north, west: lattice.west, step: lattice.step, rows, cols, hours, u, v };
+    fillLattice(field, asked);
+    return [year, field];
+  }));
+}

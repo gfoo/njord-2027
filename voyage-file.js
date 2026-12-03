@@ -25,7 +25,8 @@ const UPWIND_CHOICES = ['bords', 'moteur'];
 // of diesel and 300 L of water, 4 to 5 L/h at 6.5 to 7 kn in brokers' listings, four aboard (the
 // workbook's three crew places and the skipper), 4 L of water a person a day (a usual floor
 // offshore), a draught of 1.68 m (boat-specs.com and brokers' listings), 50 cm kept under the keel
-// (30 to 50 cm is usual). The food carried and the days waiting for weather are choices, not data.
+// (30 to 50 cm is usual). The food carried and the days waiting for weather are choices, not data. The routing over
+// past winds sails at 85 % of the polar's speeds (polar.js): a trial value, a loaded cruiser against a rating.
 const BOAT_DEFAULTS = {
   name: 'Hallberg-Rassy 352',
   sailKn: 5,
@@ -43,6 +44,7 @@ const BOAT_DEFAULTS = {
   waitDays: 2,
   draftM: 1.68,
   underKeelM: 0.5,
+  polarPct: 85,
 };
 const WATCH_TYPES = ['Courant', 'Haut-fond', 'Météo locale', 'Trafic', 'Zone réglementée', 'Écluse ou pont',
   'Port', 'Abri', 'Mouillage', 'Formalités', 'Autre'];
@@ -204,7 +206,7 @@ function readVoyage(data, name) {
     else boat[key] = value == null || value === '' ? null : Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : BOAT_DEFAULTS[key];
   }
   // The engine's model and the tide's windows need every one of their numbers.
-  for (const key of ['sailKn', 'pointingDeg', 'motorKn', 'motorSpeedKn', 'litresPerHour', 'tankL', 'reservePct', 'draftM', 'underKeelM']) {
+  for (const key of ['sailKn', 'pointingDeg', 'motorKn', 'motorSpeedKn', 'litresPerHour', 'tankL', 'reservePct', 'draftM', 'underKeelM', 'polarPct']) {
     boat[key] ??= BOAT_DEFAULTS[key];
   }
 
