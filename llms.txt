@@ -1,0 +1,226 @@
+# Carte des routes NJORD 2027 : notice pour une IA
+
+> La carte https://gfoo.github.io/njord-2027/ prépare un voyage à la voile, étape par étape : escales, parcours, vent de dix ans
+> d'archives, marée, autonomie, points de vigilance. Elle travaille sur un fichier de voyage, `*.voyage.json`. Cette notice dit à
+> une IA (ChatGPT, Codex, Claude…) comment lire et modifier ce fichier, et comment se servir de la carte elle-même. Elle est écrite
+> pour la version publiée en décembre 2026, format `voyage/1`.
+
+Pour les personnes, le tutoriel : https://gfoo.github.io/njord-2027/tutoriel.html
+
+## Comment travailler avec la carte
+
+Le plus simple et le plus sûr : passer par le fichier.
+
+1. Dans la carte, « Enregistrer » : le fichier `….voyage.json`. Il ne contient aucun équipier, rien de personnel.
+2. Le capitaine donne ce fichier à l'IA, avec le lien de cette notice et sa demande.
+3. L'IA rend le fichier entier, modifié, au même format.
+4. Dans la carte, « Ouvrir… » ce fichier. Elle le relit ; s'il est illisible, elle le refuse et dit pourquoi, et le voyage
+   affiché ne change pas. Elle recalcule seule les routes, le vent et le reste.
+
+Une IA qui pilote un navigateur peut aussi se servir de la carte : voir « Se servir de la carte » plus bas. Placer un passage, un
+point ou une zone demande un clic au bon endroit de la carte, ce qu'un agent fait mal : le fichier vaut mieux pour cela.
+
+## Règles
+
+- **Ne rien inventer.** Une position, une profondeur, un service, un horaire vient d'une source : la carte marine, un guide
+  nautique, le site du port, les instructions nautiques, une capitainerie. Écrire la source dans le champ prévu (`source`,
+  `servicesSource`), avec un lien quand il y en a un. Sans source, laisser inconnu (`null`) plutôt que deviner.
+- **Dire ce qui reste à vérifier.** Un point de vigilance tiré d'une source incertaine : `"recheck": true`. Un candidat ou une
+  escale dont la position est approximative : « à vérifier » dans sa source ou sa note.
+- **Ne pas écrire `computed`.** C'est ce que la carte a calculé (chemins, vent, distances des zones). Le laisser tel quel, ou le
+  remplacer par `{"routes": [], "ranges": [], "candidateRoutes": []}` quand le fichier est trop gros : c'est l'essentiel de son
+  poids, et la carte le recalcule (les heures de vent déjà demandées restent dans le navigateur du capitaine). Une entrée qui ne
+  correspond plus à son étape est de toute façon écartée et recalculée.
+- **Rendre le fichier entier**, `"format": "voyage/1"` en tête, en JSON valide (pas de commentaire, pas de virgule finale).
+- **Garder les identifiants.** Chaque escale a un `id` unique ; chaque étape un `number` unique (`"01"`, `"02"`…) ; chaque
+  point de vigilance et chaque `from` / `to` d'étape renvoient à un numéro ou un identifiant qui existe. Les étapes s'enchaînent :
+  le `to` d'une étape est le `from` de la suivante.
+- **Ajouter ou retirer une escale** renumérote les étapes et partage leurs dates : le faire dans la carte (« Insérer une escale
+  dans l'étape », « Ajouter une escale au bout du voyage », « Retirer l'escale »), pas dans le fichier.
+- **Ne pas présenter la carte comme un outil de navigation.** Elle sert à étudier la route avant le voyage ; à bord, la carte
+  marine, l'annuaire des marées et la météo du jour font foi.
+
+Conventions : positions `[latitude, longitude]` en degrés décimaux (WGS 84, nord et est positifs), quatre décimales ; dates
+`"AAAA-MM-JJ"` ; heures en UTC ; distances en milles nautiques (NM), vitesses en nœuds (nd), profondeurs en mètres sous le zéro
+des cartes (négatives là où ça assèche).
+
+## Le fichier, champ par champ
+
+```
+{
+  "format": "voyage/1",
+  "title": "NJORD 2027",
+  "source": { … },              d'où vient le fichier (classeur importé, dates) : texte libre, à laisser
+  "savedAt": "2026-12-03T08:00:00Z",
+  "boat": { … },                le bateau, ci-dessous
+  "departureHourUtc": 8,        l'heure de départ de chaque étape, en UTC (un entier)
+  "stops": [ … ],               les escales, dans l'ordre du voyage
+  "legs": [ … ],                les étapes
+  "points": [ … ],              les points de vigilance
+  "wind": { … },                les réglages du calcul du vent : à laisser
+  "computed": { … }             ce que la carte a calculé : ne pas écrire
+}
+```
+
+### `boat`, le bateau
+
+| Champ | Sens |
+|---|---|
+| `name` | nom ou modèle |
+| `sailKn` | vitesse moyenne sous voiles (nd) |
+| `pointingDeg` | angle de remontée au vent (°) |
+| `upwind` | au près : `"bords"` (tire des bords) ou `"moteur"` |
+| `motorKn` | vent (nd) sous lequel le bateau fait du moteur |
+| `motorSpeedKn` | vitesse au moteur (nd) |
+| `litresPerHour` | gasoil au moteur (L/h) |
+| `tankL`, `reservePct` | réservoir de gasoil (L) et part gardée en réserve (%) |
+| `waterL`, `crew`, `waterPerPersonL` | réservoir d'eau (L), personnes à bord, eau par personne et par jour (L) |
+| `foodDays` | jours de vivres embarqués (`null` : inconnu) |
+| `waitDays` | jours d'attente météo comptés au pire |
+| `draftM`, `underKeelM` | tirant d'eau et eau gardée sous la quille (m) |
+| `polarPct` | part de la polaire que prend le routage (%) |
+
+Les valeurs du fichier du site sont des valeurs d'essai pour un Hallberg-Rassy 352, en attendant celles du capitaine.
+
+### `stops`, les escales
+
+Une escale est soit **fixe** (`"fixed": true`) : un port où le bateau doit aller ; soit une **zone** (`"fixed": false`) : un
+polygone où il s'arrêtera, avec ses ports et mouillages candidats, tant que le port n'est pas choisi.
+
+Champs communs :
+
+- `id` : identifiant unique, `"escale-00"`, `"escale-01"`…
+- `names` : ses noms ; le premier est celui qu'affiche la carte.
+- `at` : sa position, celle du classeur.
+
+Escale fixe :
+
+- `services` : `{"fuel": …, "water": …, "food": …}`, gasoil, eau, vivres : `true`, `false` ou `null` (inconnu). Un `true` refait
+  le plein dans l'autonomie au pire.
+- `servicesSource` : d'où viennent ces services.
+- `access` : `"à toute heure"`, `"selon la marée"` (un seuil, une écluse, une barre, un estuaire, un port qui assèche) ou `null`.
+- `depth` : pour un accès « selon la marée », la profondeur qui le limite (sur le seuil, la barre ou dans le chenal), en m sous le
+  zéro des cartes ; `null` si inconnue.
+
+Zone :
+
+- `zone` : le polygone, au moins trois `[lat, lon]` ; `null` tant qu'il n'est pas dessiné.
+- `candidates` : les ports et mouillages possibles, chacun
+  `{"id", "name", "kind", "at", "services", "access", "depth", "source", "note"}`, `kind` valant `"port"`, `"marina"` ou
+  `"mouillage"`. Les `id` sont uniques dans la zone (`"c1"`, `"c2"`…).
+- `reference` : l'`id` du candidat que suivent les routes et la frise, ou `null` (alors `at`).
+- `chooseBy` : la date avant laquelle choisir, ou `null`.
+
+### `legs`, les étapes
+
+- `number` : `"01"`, `"02"`…
+- `title` : son titre.
+- `note` : ses notes, texte libre : pourquoi ce parcours, ce qui est décidé, ce qui reste à voir. Une ligne vide sépare les
+  paragraphes ; une ligne « - » est un élément de liste, « 1. » de liste numérotée ; `**gras**` ; `[texte](adresse)` un lien.
+- `from`, `to` : les `id` de ses escales de départ et d'arrivée.
+- `fromName`, `toName` : les noms du classeur, à laisser.
+- `start`, `end` : départ et arrivée prévus.
+- `workbookDistance` : la distance du classeur, à laisser.
+- `mode` : `"mer"`, ou `"ligne droite"` pour un canal.
+- `byDay` : `true` si l'étape se fait de jour seulement (le bateau s'arrête la nuit).
+- `manual` : le parcours manuel, ou `null` : `{"mode": "mer", "passages": [[lat, lon], …]}`, les passages dans l'ordre depuis le
+  départ. La carte calcule la route par la mer de passage en passage, sans couper la terre : un passage se pose en mer, à 2 NM au
+  moins de la côte quand c'est possible. Pour un canal (`"ligne droite"`), les passages suivent le canal et sont joints en ligne
+  droite.
+
+### `points`, les points de vigilance
+
+- `leg` : le numéro de l'étape.
+- `at` : sa position.
+- `type` : `"Courant"`, `"Haut-fond"`, `"Météo locale"`, `"Trafic"`, `"Zone réglementée"`, `"Écluse ou pont"`, `"Port"`,
+  `"Abri"`, `"Mouillage"`, `"Formalités"` ou `"Autre"`.
+- `level` : `"Danger"`, `"Attention"` ou `"Info"`.
+- `title` : court ; `note` : ce qu'il faut savoir ; `source` : d'où ça vient, un lien de préférence.
+- `recheck` : `true` tant que c'est à revérifier.
+- `depth` : pour un `"Haut-fond"`, un `"Abri"` ou un `"Mouillage"` seulement, la profondeur en m sous le zéro des cartes.
+
+## Recettes
+
+Les valeurs entre `<` `>` sont à remplacer, les positions et les numéros sont des exemples : rien de ce qui suit n'est une donnée.
+
+Ajouter un point de vigilance à l'étape 03, dans la liste `points` :
+
+```json
+{
+  "leg": "03",
+  "at": [36.0, -5.6],
+  "type": "Trafic",
+  "level": "Attention",
+  "title": "<titre court>",
+  "note": "<ce qu'il faut savoir>",
+  "source": "<la source, un lien de préférence>",
+  "recheck": true
+}
+```
+
+Ajouter un mouillage candidat à une zone, dans les `candidates` de son escale :
+
+```json
+{
+  "id": "c4",
+  "name": "<nom du mouillage>",
+  "kind": "mouillage",
+  "at": [39.87, 4.30],
+  "services": { "fuel": false, "water": false, "food": false },
+  "access": "à toute heure",
+  "depth": null,
+  "source": "<la source> ; position à vérifier",
+  "note": "<abri de quels vents, fond, place>"
+}
+```
+
+Tracer un parcours manuel pour l'étape 05, dans l'étape :
+
+```json
+"manual": { "mode": "mer", "passages": [[36.95, -9.1], [38.6, -10.8], [40.6, -11.0], [42.7, -10.2]] }
+```
+
+Renseigner une escale fixe :
+
+```json
+"services": { "fuel": true, "water": true, "food": true },
+"servicesSource": "<la source, un lien de préférence, et sa date>",
+"access": "selon la marée",
+"depth": 0.5
+```
+
+Écrire les notes d'une étape, dans l'étape :
+
+```json
+"note": "<pourquoi ce parcours>\n\n- Décidé : <…>\n- À voir : <…>"
+```
+
+Après « Ouvrir… », vérifier dans la carte : l'étape montre ses points, ses candidats, son parcours manuel (violet) et ses notes.
+
+## Se servir de la carte
+
+Pour une IA qui pilote un navigateur.
+
+- Adresses : https://gfoo.github.io/njord-2027/?voyage=NJORD_2027.voyage.json ouvre le voyage NJORD ;
+  https://gfoo.github.io/njord-2027/ ouvre le voyage que le navigateur garde, ou un accueil (« Ouvrir un voyage… »,
+  « Nouveau voyage »). Le navigateur garde le voyage en cours et ses modifications ; le fichier ne part sur aucun serveur.
+- La barre du haut : le titre, « Voyage », un bouton par étape (01, 02…), puis le fichier : « modifié » quand des changements ne
+  sont pas enregistrés, « Nouveau… », « Ouvrir… », « Enregistrer », « Fichier du site », « Capture… ».
+- « Voyage » : tout le voyage, et dans le panneau de droite les réglages du bateau, le tableau des étapes (durée, moteur, marge),
+  l'autonomie au pire (gasoil, eau, vivres).
+- Une étape : son panneau en onglets. « Étape » (titre, dates, notes, distances, retard au départ, de jour ou non) ; « Escales »
+  (départ et arrivée : services, accès, profondeur, zone et candidats) ; « Parcours » (les points tournants de chaque route) ;
+  « Vent » (les roses et le tableau sous voiles et au moteur, les réglages du bateau) ; « Routage » (les routes les plus rapides
+  de 150 départs passés, avec la polaire) ; « Marée et courants » (les courbes de marée, « Quand partir », les courants forts) ;
+  « Vigilance » (les points, « Ajouter un point ») ; « Exporter » (GPX, KML, Windy).
+- Sous la carte, la frise : le voyage au calendrier, et un curseur qui place le bateau.
+- À droite de la carte, une barre de boutons montre ou cache chaque partie (routes, zones, points, courants, marégraphes…).
+- Chaque « ? » explique d'où vient un chiffre et jusqu'où s'y fier.
+- Sur un téléphone, la carte ne fait que montrer : rien ne s'y modifie.
+
+## Ce que la carte calcule
+
+La route la plus courte par la mer (le parcours auto), le vent de 2016 à 2025 le long de chaque parcours, le temps sous voiles et
+au moteur, la marge sur les dates, l'autonomie au pire, la marée au marégraphe le plus proche, les courants forts, le routage sur
+les vents passés. Ce sont des statistiques pour juger si le plan tient, pas des prévisions : la décision de partir se prend la
+veille, avec la météo du jour.
