@@ -1136,7 +1136,7 @@
       drawRangeLines(route);
       drawOsm();
       scrollToTop();
-      map.fitBounds(L.latLngBounds([...highlightPaths(route).flat(), ...[route.leg.from, route.leg.to].flatMap(stop => stopZone(stop) ?? [])]),
+      map.fitBounds(L.latLngBounds([...legPaths(route).flat(), ...[route.leg.from, route.leg.to].flatMap(stop => stopZone(stop) ?? [])]),
         { padding: [40, 40], maxZoom: 9 });
     }
 
@@ -1328,8 +1328,13 @@
         (trial ? ` · <span class="manual-text">parcours manuel : ${Math.round(pathNm(trial.path))} NM${range(manual)}</span>` : '');
     }
 
-    // The leg's band under both its routes when it has a manual one.
-    const highlightPaths = route => (trials.has(legKey(route)) ? [route.path, trials.get(legKey(route)).path] : [route.path]);
+    // The leg's routes: its auto route, and its manual one when it has one.
+    const legPaths = route => (trials.has(legKey(route)) ? [route.path, trials.get(legKey(route)).path] : [route.path]);
+    // The white band goes under the routes the map shows, none when both are hidden.
+    const highlightPaths = route => [
+      ...(view.shown.auto ? [route.path] : []),
+      ...(view.shown.manual && trials.has(legKey(route)) ? [trials.get(legKey(route)).path] : []),
+    ];
 
     // A leg's panel in parts, one shown at a time under its tabs; the part chosen stays from leg to leg.
     const LEG_PARTS = [['leg', 'Étape'], ['stops', 'Escales'], ['trial', 'Parcours'], ['wind', 'Vent'], ['tide', 'Marée et courants'],
@@ -4907,6 +4912,7 @@
     window.addEventListener('resize', () => capture.on && sizeCaptureMap());
 
     function applyView() {
+      if (shownRoute) legHighlight.setLatLngs(highlightPaths(shownRoute));
       const layers = partLayers();
       for (const layer of layers) {
         if (viewHides(layer) && map.hasLayer(layer)) {
