@@ -423,6 +423,7 @@
     .polar-table th, .polar-table td { padding: 1px 4px; border-bottom: 1px solid #eef1f4; text-align: right; white-space: nowrap; }
     .polar-table thead th { color: #5b6b7c; font-weight: 600; }
     .polar-table tbody th { text-align: left; font-weight: 600; }
+    .routing-departure-detail { margin: 4px 0 8px; padding: 4px 8px; border-left: 3px solid var(--line); }
     .routing-run { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
     .corridor { margin: 4px 0; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
     .corridor-key { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
@@ -664,10 +665,10 @@
         `<div class="watch-legend" hidden>${WATCH_LEVELS.map(level =>
           `<span>${watchMarkHtml({ type: 'Autre', level, recheck: false }, 16)}${level}</span>`).join('')}</div>` +
         `<div class="watch-legend" hidden>Points de vigilance : cliquer pour le détail ; « ? », à revérifier</div>` +
-        `<div class="routing-legend" hidden><svg viewBox="0 0 28 12"><line x1="0" y1="9" x2="28" y2="3" stroke="${CORRIDOR_COLOURS[0]}" ` +
-        `stroke-width="1.5" opacity="0.5"/><line x1="0" y1="6" x2="28" y2="6" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="3.5"/></svg>` +
-        `Routages sur les vents passés : en fin, la route la plus rapide de chaque départ ; en gras, la route type de son couloir, ` +
-        `sa lettre et sa part des départs</div>` +
+        `<div class="routing-legend" hidden><svg viewBox="0 0 28 12"><rect x="0" y="1" width="28" height="10" fill="${CORRIDOR_COLOURS[0]}" ` +
+        `fill-opacity="0.16" stroke="${CORRIDOR_COLOURS[0]}" stroke-opacity="0.6"/><line x1="0" y1="6" x2="28" y2="6" ` +
+        `stroke="${CORRIDOR_COLOURS[0]}" stroke-width="3.5"/></svg>Routages sur les vents passés : la bande où passent 8 routes ` +
+        `sur 10 d'un couloir, sa route type, sa lettre et sa part des départs ; en tirets, le départ choisi dans l'onglet</div>` +
         `<div class="tide-legend" hidden><svg viewBox="0 0 14 36" style="height: 18px"><rect x="1" y="1" width="12" height="34" rx="3" ` +
         `fill="#fff" stroke="${cssColor('--tide')}" stroke-width="2"/><rect x="3" y="18" width="8" height="15" rx="1.5" ` +
         `fill="${cssColor('--tide')}"/></svg>Marée au port, à l'heure de la frise : hauteur au-dessus du zéro des cartes, ` +
@@ -1459,6 +1460,8 @@
       'sud', 'sud-sud-ouest', 'sud-ouest', 'ouest-sud-ouest', 'ouest', 'ouest-nord-ouest', 'nord-ouest', 'nord-nord-ouest'];
     const routingLayer = L.layerGroup().addTo(map);
     const routings = new Map();
+    // The departure whose route is shown, by leg: its date, one a year and a day.
+    const routingPicks = new Map();
 
     function routingKey(route) {
       const { leg } = route;
@@ -1646,6 +1649,33 @@
         rows.map(row => `<tr${row.tone}><th>${row.name}</th>${cells(row)}</tr>`).join('') + `</tbody></table>`;
     }
 
+    // One departure among them, chosen in a list by year: its route on the map, its passage, and the other routes that day.
+    function departureHtml(route, result, corridors) {
+      const letterOf = new Map(corridors.flatMap(corridor => corridor.members.map(i => [i, corridor.letter || 'autre'])));
+      const picked = routingPicks.get(legKey(route));
+      const years = [...new Set(result.runs.map(run => run.year))];
+      const options = years.map(year => `<optgroup label="${year}">` + result.runs.map((run, i) => (run.year !== year ? '' :
+        `<option value="${run.date}"${run.date === picked ? ' selected' : ''}>${dayMonth(run.date, 0)} ${year} · ` +
+        `${formatHours(run.sailed.hours)} · ${letterOf.get(i)}</option>`)).join('') + `</optgroup>`).join('');
+      const index = result.runs.findIndex(run => run.date === picked);
+      let detail = '';
+      if (index >= 0) {
+        const run = result.runs[index];
+        const departs = utcDate(run.date).getTime() + departureHour * HOUR;
+        const others = result.fixed.filter(one => one.name === 'auto' || one.name === 'manual').map(one => {
+          const hours = one.sailed[index]?.hours;
+          return `${one.name === 'auto' ? 'parcours auto' : 'parcours manuel'} ${hours == null ? 'au-delà des archives' : whole(formatHours(hours))}`;
+        }).join(', ');
+        detail = `<div class="small routing-departure-detail">Départ ${formatWhen(departs)}, arrivée ${formatWhen(departs + run.sailed.hours * HOUR)} ` +
+          `(UTC) : <b>${whole(formatHours(run.sailed.hours))}</b>, dont ${whole(formatHours(run.sailed.motorHours))} au moteur` +
+          `${run.sailed.strongHours >= 0.5 ? `, ${whole(formatHours(run.sailed.strongHours))} à force 6 et plus` : ''}<br>` +
+          `${sharesText(run.sailed.shares)}${run.sailed.wind ? ` · vent surtout ${windFrom(run.sailed.wind.from)}, ` +
+            `${Math.round(run.sailed.wind.knots)} nd en moyenne` : ''}<br>Ce jour-là : ${others}.</div>`;
+      }
+      return `<h4>Un départ</h4><div class="small">Voir la route du départ <select class="routing-departure">` +
+        `<option value="">choisir…</option>${options}</select> (durée et couloir de chacun)</div>${detail}`;
+    }
+
     function routingHtml(route) {
       const { leg } = route;
       const [first, last] = windStats.years;
@@ -1681,6 +1711,7 @@
       const corridors = shownCorridors(entry.result);
       return intro + polar +
         `<h4>Par où passent les routes les plus rapides</h4>` + corridors.map(corridor => corridorHtml(corridor, entry.result)).join('') +
+        departureHtml(route, entry.result, corridors) +
         routingTableHtml(route, entry.result, corridors) +
         `<p class="credit">Vent : archives d'Open-Meteo.com (CC BY 4.0), ${entry.lattice.points} points à ${String(entry.lattice.step).replace('.', ',')}° ` +
         `d'écart ; routes sur une grille de ${entry.result.grid.cellNm} NM.</p>`;
@@ -1697,6 +1728,11 @@
         if (!Number.isInteger(share) || share < 30 || share > 120) return;
         boat = { ...boat, polarPct: share };
         markModified();
+        refreshRouting(route);
+      });
+      box.querySelector('.routing-departure')?.addEventListener('change', event => {
+        if (event.target.value) routingPicks.set(legKey(route), event.target.value);
+        else routingPicks.delete(legKey(route));
         refreshRouting(route);
       });
       box.querySelector('.routing-start')?.addEventListener('click', () => {
@@ -1721,18 +1757,19 @@
       }
     }
 
-    // The routes of every departure, thin in their corridor's colour; each corridor's typical route over them, its
-    // letter and share on it.
+    // Each corridor as the band where 8 of its routes in 10 pass, its typical route over it with its letter and share;
+    // the departure chosen in the panel, dashed. The routes one by one, overlapping by the hundred, are not drawn.
     function drawRouting(route) {
       routingLayer.clearLayers();
       document.querySelector('.legend .routing-legend').hidden = true;
       const entry = routings.get(routingKey(route));
       if (!entry?.result || shownRoute !== route) return;
       const corridors = shownCorridors(entry.result);
-      const colourOf = new Map(corridors.flatMap(corridor => corridor.members.map(i => [i, corridor.colour])));
-      entry.result.runs.forEach((run, i) =>
-        L.polyline(run.path, { color: colourOf.get(i), weight: 1.5, opacity: 0.3, interactive: false }).addTo(routingLayer));
       corridors.filter(corridor => corridor.letter).forEach(corridor => {
+        if (corridor.band) {
+          L.polygon(corridor.band, { color: corridor.colour, weight: 1, opacity: 0.6, fillColor: corridor.colour, fillOpacity: 0.16,
+            interactive: false }).addTo(routingLayer);
+        }
         const path = entry.result.runs[corridor.medoid].path;
         L.polyline(path, { color: corridor.colour, weight: 3.5, opacity: 0.95 })
           .bindTooltip(`<b>Route type ${corridor.letter}, ${corridor.name}</b><br>la plus rapide de ${Math.round(corridor.share * 100)} % des départs`)
@@ -1745,6 +1782,14 @@
           keyboard: false,
         }).addTo(routingLayer);
       });
+      const index = entry.result.runs.findIndex(run => run.date === routingPicks.get(legKey(route)));
+      if (index >= 0) {
+        const run = entry.result.runs[index];
+        const colour = corridors.find(corridor => corridor.members.includes(index))?.colour ?? CORRIDOR_OTHERS;
+        L.polyline(run.path, { color: colour, weight: 3, opacity: 0.95, dashArray: '8 6' })
+          .bindTooltip(`<b>Départ du ${dayMonth(run.date, 0)} ${run.year}</b><br>${formatHours(run.sailed.hours)}`)
+          .addTo(routingLayer);
+      }
       document.querySelector('.legend .routing-legend').hidden = false;
     }
 
@@ -5155,9 +5200,9 @@
         `text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="${ROUTE_COLOR}">07</text>`)],
       ['ranges', toolSvg(`<path d="M2.5 15C6 6 12 4 17.5 5M2.5 15c5-1 11-3 15-10" stroke="${ROUTE_COLOR}" stroke-width="1.6" ` +
         `stroke-dasharray="3 2.2"/>`)],
-      ['routing', toolSvg(`<path d="M2.5 16C5 9 11 6 17.5 4" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="2.2"/>` +
-        `<path d="M2.5 16C8 14 13 11 17.5 4" stroke="${CORRIDOR_COLOURS[1]}" stroke-width="2.2"/>` +
-        `<path d="M2.5 16C4 11 8 8 17.5 4M2.5 16C9 15.5 14 12 17.5 4" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="0.8" opacity="0.5"/>`)],
+      ['routing', toolSvg(`<path d="M2.5 16C3 10 9 4 17.5 4 15 8 9 15 2.5 16Z" fill="${CORRIDOR_COLOURS[0]}" fill-opacity="0.2" ` +
+        `stroke="${CORRIDOR_COLOURS[0]}" stroke-opacity="0.6" stroke-width="0.8"/>` +
+        `<path d="M2.5 16C6 10 11 6 17.5 4" stroke="${CORRIDOR_COLOURS[0]}" stroke-width="2.2"/>`)],
       null,
       ['wind', sailIconSvg('reachStarboard', ROUTE_COLOR, 0, 20).replace('viewBox="-18 -18 36 36"', 'viewBox="-13 -13 26 26"')],
       ['currents', toolSvg(`<circle cx="10" cy="10" r="8.2" fill="#fff" stroke="${ROUTE_COLOR}" stroke-width="1.6"/>` +

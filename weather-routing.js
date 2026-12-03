@@ -12,6 +12,15 @@ const ROUTING_SNAP_CELLS = 4;
 const ROUTING_PIECE_NM = 3;
 const ROUTING_RESAMPLE = 24;
 const ROUTING_STRONG_KN = 22;
+// Close-hauled every heading within the beat angle makes the same way to windward, and under engine every heading
+// the same speed: of routes that arrive together, the search keeps the shortest, at this cost a mile (7 s).
+const ROUTING_TIE_HOURS_PER_NM = 0.002;
+// A corridor's band holds this share of its routes, across its typical route, at this many points along it.
+const BAND_SHARE = 0.8;
+const BAND_SAMPLES = 40;
+const BAND_LEAST_ROUTES = 5;
+// The routes as drawn: the grid's last kinks within this many miles left out.
+const ROUTING_DRAWN_NM = 1.5;
 const POLAR_ANGLES = 181;
 const ROUTING_MODES = { sail: 0, motor: 1, tack: 2, gybe: 3 };
 
@@ -130,12 +139,14 @@ function underWay(nights, hour) {
 }
 
 // The fastest way from one stop to the other, leaving at window hour `departs`: A* over arrival times, which the
-// hour the wind blows makes the cost of each move. Null when the window's wind ends before the arrival.
+// hour the wind blows makes the cost of each move, ties going to the shortest. Null when the window's wind ends before
+// the arrival.
 function fastestRoute(grid, mask, field, table, { from, to, departs, nights, ends }) {
   const start = routingSnap(grid, mask, from);
   const goal = routingSnap(grid, mask, to);
   const n = grid.rows * grid.cols;
   const arrives = new Float64Array(n).fill(Infinity);
+  const cost = new Float64Array(n).fill(Infinity);
   const previous = new Int32Array(n).fill(-1);
   const closed = new Uint8Array(n);
   const goalAt = grid.position(goal);
@@ -144,8 +155,10 @@ function fastestRoute(grid, mask, field, table, { from, to, departs, nights, end
   const first = sailPath([from, startAt], field, table, { departs, nights, ends });
   if (!first) return null;
   arrives[start] = departs + first.hours;
+  cost[start] = arrives[start] + ROUTING_TIE_HOURS_PER_NM * nmBetween(from, startAt);
+  const fastest = 1 / table.fastest + ROUTING_TIE_HOURS_PER_NM;
   const heap = new SeaHeap();
-  heap.push(start, arrives[start]);
+  heap.push(start, cost[start]);
   while (heap.size) {
     const node = heap.pop();
     if (node === goal) break;
@@ -167,10 +180,12 @@ function fastestRoute(grid, mask, field, table, { from, to, departs, nights, end
       const middle = [at[0] - dr * grid.dlat / 2, at[1] + dc * grid.dlon / 2];
       const { speed } = headingSpeed(table, windAt(field, ...middle, leaves), heading);
       const time = leaves + length / speed;
-      if (time < arrives[next]) {
+      const total = time + cost[node] - arrives[node] + ROUTING_TIE_HOURS_PER_NM * length;
+      if (total < cost[next]) {
         arrives[next] = time;
+        cost[next] = total;
         previous[next] = node;
-        heap.push(next, time + nmBetween(grid.position(next), goalAt) / table.fastest);
+        heap.push(next, total + nmBetween(grid.position(next), goalAt) * fastest);
       }
     }
   }
@@ -329,6 +344,56 @@ function sideOffset(path, reference) {
   return { meanNm: Math.hypot(east, north), bearing: (Math.atan2(east, north) * 180 / Math.PI + 360) % 360, widestNm: widest };
 }
 
+// The line { m + t·n } crosses the segment p → q at t, or nowhere (null). Flat coordinates in miles.
+function crossing(m, n, p, q) {
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  const d = [q[0] - p[0], q[1] - p[1]];
+  const pm = [p[0] - m[0], p[1] - m[1]];
+  const denominator = cross(n, d);
+  if (Math.abs(denominator) < 1e-9) return null;
+  const s = cross(pm, n) / denominator;
+  return s < 0 || s > 1 ? null : cross(pm, d) / denominator;
+}
+
+// Where most routes of a corridor pass: at points along its typical route, across it, the offsets where its routes
+// cross between their 10th and 90th percentiles, smoothed; a polygon. Null for too few routes to tell.
+function corridorBand(typical, paths) {
+  if (paths.length < BAND_LEAST_ROUTES) return null;
+  const lat0 = typical.reduce((sum, [lat]) => sum + lat, 0) / typical.length;
+  const kx = 60 * Math.cos(lat0 * Math.PI / 180);
+  const flat = ([lat, lon]) => [lon * kx, lat * 60];
+  const spine = resamplePath(typical, BAND_SAMPLES).map(flat);
+  const lines = paths.map(path => path.map(flat));
+  const normals = spine.map((_, k) => {
+    const [a, b] = [spine[Math.max(0, k - 1)], spine[Math.min(spine.length - 1, k + 1)]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+  });
+  const low = (1 - BAND_SHARE) / 2;
+  const edges = spine.map((m, k) => {
+    const offsets = lines.map(line => {
+      let nearest = null;
+      for (let i = 1; i < line.length; i++) {
+        const t = crossing(m, normals[k], line[i - 1], line[i]);
+        if (t !== null && (nearest === null || Math.abs(t) < Math.abs(nearest))) nearest = t;
+      }
+      return nearest;
+    }).filter(t => t !== null).sort((a, b) => a - b);
+    if (!offsets.length) return [0, 0];
+    const at = share => offsets[Math.round(share * (offsets.length - 1))];
+    return [Math.min(0, at(low)), Math.max(0, at(1 - low))];
+  });
+  const smoothed = edges.map((_, k) => [0, 1].map(side => {
+    const around = edges.slice(Math.max(0, k - 1), k + 2);
+    return around.reduce((sum, edge) => sum + edge[side], 0) / around.length;
+  }));
+  const point = (k, t) => {
+    const [x, y] = [spine[k][0] + normals[k][0] * t, spine[k][1] + normals[k][1] * t];
+    return [Number((y / 60).toFixed(4)), Number((x / kx).toFixed(4))];
+  };
+  return [...spine.map((_, k) => point(k, smoothed[k][1])), ...spine.map((_, k) => point(k, smoothed[k][0])).reverse()];
+}
+
 // The routing of a leg: job.departures [{ year, date, departs, nights }], job.fields { year: field }, job.fixed
 // [{ name, path }], job.reference the route corridors are placed from. Each departure's fastest route and its sailing, the corridors, and every route sailed in every
 // departure.
@@ -349,6 +414,7 @@ function legRouting(mask, job, onProgress) {
   const corridors = routeCorridors(runs.map(run => run.path), job.gapNm).map(corridor => ({
     ...corridor,
     side: sideOffset(runs[corridor.medoid].path, job.reference),
+    band: corridorBand(runs[corridor.medoid].path, corridor.members.map(i => runs[i].path)),
   }));
   const fixed = [
     ...job.fixed,
@@ -359,8 +425,8 @@ function legRouting(mask, job, onProgress) {
       { departs: run.departs, nights: run.nights, ends: ends(run.year) })),
   }));
   return {
-    runs: runs.map(({ year, date, path, sailed }) => ({ year, date, path: simplifyPath(path, 0.5), sailed })),
-    corridors: corridors.map(({ members, medoid, side }) => ({ members, medoid, side })),
+    runs: runs.map(({ year, date, path, sailed }) => ({ year, date, path: simplifyPath(path, ROUTING_DRAWN_NM), sailed })),
+    corridors: corridors.map(({ members, medoid, side, band }) => ({ members, medoid, side, band })),
     fixed,
     grid: { cellNm: ROUTING_CELL_NM, nodes: grid.water.reduce((a, b) => a + b, 0) },
   };
