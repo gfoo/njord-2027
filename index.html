@@ -114,6 +114,7 @@
     .side .tide-points li { margin-bottom: 6px; }
     .side .tide-points .tide-point-head { display: flex; align-items: center; gap: 6px; }
     .side .tide-key { margin: 2px 0 6px; }
+    .tide-departure { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--tide); font-size: 13px; }
     .side .tide-point { padding: 0; border: none; background: none; color: inherit; font-weight: 600; text-align: left; cursor: pointer; }
     .side .tide-point:hover { text-decoration: underline; }
     .side { box-sizing: border-box; width: clamp(360px, 40vw, 580px); overflow: auto; padding: 12px 16px; border-left: 1px solid var(--line); background: #fff; font-size: 13px; }
@@ -2086,6 +2087,10 @@
         `marine : la plus faible sonde du passage ou de l'endroit où l'on mouille, négative quand ça assèche. Avec la marée du marégraphe le ` +
         `plus proche, « Marée et courants » donne les heures où il y a assez d'eau pour le tirant d'eau et le pied de ` +
         `pilote, autour du passage que prévoit la frise. Sa source va dans « Source ».`,
+      tideDeparture: () => `Les heures de départ où le bateau a assez d'eau pour quitter l'escale et, le temps de mer passé, ` +
+        `pour entrer dans la suivante, quand l'une ou l'autre n'ouvre que selon la marée et que sa profondeur est connue. ` +
+        `Le temps de mer est celui de la frise, au vent des archives : partir plus tôt ou plus tard ne le change pas ici, ` +
+        `alors qu'une étape de jour s'arrête de nuit. Le jour du départ de la frise et le suivant, en heures UTC.`,
       tideGauge: () => `La marée du marégraphe le plus proche (TICON-3 : constantes harmoniques de 3 471 marégraphes, ` +
         `DGFI-TUM, 2022, CC BY 4.0), calculée par la carte avec 37 composantes. Contrôlée sur 7 jours de l'UKHO à Newlyn et ` +
         `Douvres : heures à 6 min près, jusqu'à 23 min aux pleines mers de Douvres ; hauteurs à 20 cm près. Le zéro est la ` +
@@ -3307,6 +3312,28 @@
         lines.map(line => `<div class="small">${line}</div>`).join('') + `</div>`;
     }
 
+    // The hours to leave at, day by day, and whether the timeline's departure is among them.
+    function tideDepartureHtml(route, step) {
+      const found = tideDepartureWindows(route, step);
+      if (!found) return '';
+      const { passage, windows } = found;
+      const span = ([open, close]) => (Math.floor(open / DAY) === Math.floor(close / DAY)
+        ? `de ${tideClock(open)} à ${tideClock(close)}` : `de ${tideClock(open)} à ${dayOf(close)} ${tideClock(close)}`);
+      const byDay = new Map();
+      windows.forEach(window => {
+        const day = dayOf(window[0]);
+        byDay.set(day, [...(byDay.get(day) ?? []), span(window)]);
+      });
+      const inside = windows.some(([open, close]) => step.departs >= open && step.departs <= close);
+      const later = windows.find(([open]) => open > step.departs);
+      return `<div class="tide-departure"><b>Quand partir</b>${why('tideDeparture')} pour avoir assez d'eau au départ et à ` +
+        `l'arrivée, à ${whole(formatHours(passage / HOUR))} de mer comme la frise : ` +
+        (windows.length ? [...byDay].map(([day, spans]) => `${day} ${spans.join(', ')}`).join(' ; ') + ' (UTC).'
+          : `aucune heure ces ${TIDE_DEPARTURE_DAYS} jours.`) +
+        ` Le départ de la frise, ${formatWhen(step.departs)}, ${inside ? 'y est.'
+          : later ? `n'y est pas : ${tideDuration((later[0] - step.departs) / HOUR)} plus tard.` : 'n\'y est pas.'}</div>`;
+    }
+
     function tideChartHtml(found, start, end, { index, when, moment, needed, windows }) {
       // The days' names on a line of their own above the curve, the moment's below it.
       const [width, height, top, bottom] = [320, 108, 26, 82];
@@ -3505,6 +3532,7 @@
       box.querySelector('.tide-stops').innerHTML =
         stopLine('Départ', route.leg.from, route.leg['Départ prévu'], step?.departs ?? plannedDeparture(route.leg)) +
         stopLine('Arrivée', route.leg.to, route.leg['Arrivée prévue'], step?.arrives ?? null) +
+        (step ? tideDepartureHtml(route, step) : '') +
         (waits ? `<div>Au pire, ${formatHours(waits)} d'attente de la marée, comptées dans la marge et l'autonomie.</div>`
           : [route.leg.from, route.leg.to].some(stop => stopAccess(stop) === 'selon la marée') ? `<div>Au pire, pas d'attente de la marée.</div>`
           : `<div class="small">Un seuil, une écluse, une barre, un port qui assèche : accès « selon la marée », sous l'escale.</div>`);
@@ -4689,6 +4717,28 @@
 
     // The tide a boat needs at a stop: its draught and the water under its keel, less the depth that limits the stop.
     const tideNeeded = stop => boat.draftM + boat.underKeelM - stopDepth(stop);
+
+    const intersectSpans = (a, b) => a.flatMap(([open, close]) => b
+      .map(([from, to]) => [Math.max(open, from), Math.min(close, to)])
+      .filter(([from, to]) => from < to));
+
+    // When to leave, over the timeline's day of departure and the next, so as to have water enough at both ends: the
+    // departure stop's open hours, and the arrival stop's moved back by the passage the timeline gives. Null when
+    // neither end is limited by a known depth, or when an end limited by the tide has no tide gauge.
+    const TIDE_DEPARTURE_DAYS = 2;
+    function tideDepartureWindows(route, step) {
+      const passage = step.arrives - step.departs;
+      const start = Math.floor(step.departs / DAY) * DAY;
+      const end = start + TIDE_DEPARTURE_DAYS * DAY;
+      const limits = [[route.leg.from, 0], [route.leg.to, passage]].map(([stop, shift]) => {
+        if (stopAccess(stop) !== 'selon la marée' || stopDepth(stop) == null || tideNeeded(stop) <= 0) return null;
+        const found = nearestTideGauge(stopPosition(stop));
+        if (!found || found.none) return undefined;
+        return tideWindows(found, tideNeeded(stop), start + shift, end + shift).map(([open, close]) => [open - shift, close - shift]);
+      });
+      if (limits.includes(undefined) || limits.every(limit => limit === null)) return null;
+      return { passage, windows: limits.filter(Boolean).reduce(intersectSpans, [[start, end]]) };
+    }
 
     // At worst, the longest closing of a stop entered by the tide in the week around a day: the whole week
     // when it never opens.
