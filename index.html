@@ -1692,7 +1692,8 @@
         `Sous ${boat.motorKn} nd de vent, moteur à ${String(boat.motorSpeedKn).replace('.', ',')} nd` +
         `${boat.upwind === 'moteur' ? ', et au près' : ''} (réglages du bateau, onglet « Voyage »).</div>${drawn.numbers}</div>`;
       if (route.auto.mode !== ROUTE_MODES.sea) return intro + `<p class="small">Pas de routage pour une étape en ligne droite (canal).</p>`;
-      if (route.auto.pending || !coast) return intro + `<p class="small">En attente du parcours auto, calculé par la mer.</p>`;
+      if (route.auto.pending) return intro + `<p class="small">En attente du parcours auto, calculé par la mer.</p>`;
+      if (!coast) return intro + `<p class="small">Chargement des côtes, sur lesquelles le routage se calcule…</p>`;
       const entry = routings.get(routingKey(route));
       if (!entry) {
         return intro + polar + `<div class="routing-run"><button type="button" class="routing-start">Calculer les routages</button>` +
@@ -2528,6 +2529,8 @@
           trials.forEach((trial, key) => placePassages(legRoutes.get(key), trial.points, trial.mode));
           legRoutes.forEach(route => route.auto.pending && computeAutoRoute(route));
           showTrialPanel();
+          // A leg shown before the coast arrived drew its routing tab without it.
+          if (shownRoute) refreshRouting(shownRoute);
           drawFileLabel();
           updateFigures();
           scheduleTimeline();
