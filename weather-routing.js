@@ -200,6 +200,22 @@ function fastestRoute(grid, mask, field, table, { from, to, departs, nights, end
   return straightenRoute(points, times, mask, field, table, { nights, ends });
 }
 
+// The fastest way through imposed passages, in their order: from each to the next, leaving when the boat reached it.
+// Arriving later never lets the boat arrive sooner, so the fastest to each passage is the fastest through it.
+function fastestVia(grid, mask, field, table, options, via) {
+  const stops = [options.from, ...via, options.to];
+  let { departs } = options;
+  let path = [stops[0]];
+  for (let k = 1; k < stops.length; k++) {
+    const piece = fastestRoute(grid, mask, field, table, { ...options, from: stops[k - 1], to: stops[k], departs });
+    const sailed = piece && sailPath(piece, field, table, { ...options, departs });
+    if (!sailed) return null;
+    departs += sailed.hours;
+    path = path.concat(piece.slice(1));
+  }
+  return path;
+}
+
 // The grid's steps pulled taut: from each kept point, the farthest point of the route that a straight line reaches at
 // sea no later than the route did; reach is taken to shrink with distance, for a binary search.
 function straightenRoute(points, times, mask, field, table, options) {
@@ -395,8 +411,9 @@ function corridorBand(typical, paths) {
 }
 
 // The routing of a leg: job.departures [{ year, date, departs, nights }], job.fields { year: field }, job.fixed
-// [{ name, path }], job.reference the route corridors are placed from. Each departure's fastest route and its sailing, the corridors, and every route sailed in every
-// departure.
+// [{ name, path }], job.reference the route corridors are placed from, job.via the passages imposed ([lat, lon], in
+// order; none, no such routes). Each departure's fastest route and its sailing, and through the passages; the corridors;
+// every route sailed in every departure.
 function legRouting(mask, job, onProgress) {
   const grid = routingGrid(mask, job.bounds);
   const table = job.table;
@@ -407,7 +424,11 @@ function legRouting(mask, job, onProgress) {
     const options = { from: job.from, to: job.to, departs: departure.departs, nights: departure.nights, ends: ends(departure.year) };
     const path = fastestRoute(grid, mask, field, table, options);
     const sailed = path && sailPath(path, field, table, options);
-    if (sailed) runs.push({ ...departure, path, sailed });
+    if (sailed) {
+      const viaPath = job.via.length ? fastestVia(grid, mask, field, table, options, job.via) : null;
+      const viaSailed = viaPath && sailPath(viaPath, field, table, options);
+      runs.push({ ...departure, path, sailed, via: viaSailed ? { path: viaPath, sailed: viaSailed } : null });
+    }
     onProgress?.(index + 1, job.departures.length);
   });
   if (!runs.length) throw new Error('aucun départ ne trouve sa route dans le vent des archives');
@@ -416,17 +437,28 @@ function legRouting(mask, job, onProgress) {
     side: sideOffset(runs[corridor.medoid].path, job.reference),
     band: corridorBand(runs[corridor.medoid].path, corridor.members.map(i => runs[i].path)),
   }));
+  // Through the imposed passages, the routes' largest corridor: its typical route, the band where most of it passes.
+  const viaIndices = runs.flatMap((run, i) => (run.via ? [i] : []));
+  const viaMain = viaIndices.length ? routeCorridors(viaIndices.map(i => runs[i].via.path), job.gapNm)[0] : null;
+  const via = viaMain && {
+    members: viaMain.members.map(m => viaIndices[m]),
+    medoid: viaIndices[viaMain.medoid],
+    band: corridorBand(runs[viaIndices[viaMain.medoid]].via.path, viaMain.members.map(m => runs[viaIndices[m]].via.path)),
+  };
   const fixed = [
     ...job.fixed,
     ...corridors.map((corridor, c) => ({ name: `corridor-${c}`, path: runs[corridor.medoid].path })),
+    ...(via ? [{ name: 'via', path: runs[via.medoid].via.path }] : []),
   ].map(({ name, path }) => ({
     name,
     sailed: runs.map(run => sailPath(path, job.fields[run.year], table,
       { departs: run.departs, nights: run.nights, ends: ends(run.year) })),
   }));
   return {
-    runs: runs.map(({ year, date, path, sailed }) => ({ year, date, path: simplifyPath(path, ROUTING_DRAWN_NM), sailed })),
+    runs: runs.map(({ year, date, path, sailed, via: through }) => ({ year, date, path: simplifyPath(path, ROUTING_DRAWN_NM), sailed,
+      via: through && { path: simplifyPath(through.path, ROUTING_DRAWN_NM), sailed: through.sailed } })),
     corridors: corridors.map(({ members, medoid, side, band }) => ({ members, medoid, side, band })),
+    via,
     fixed,
     grid: { cellNm: ROUTING_CELL_NM, nodes: grid.water.reduce((a, b) => a + b, 0) },
   };

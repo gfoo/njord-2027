@@ -126,7 +126,8 @@ Zone :
 - `manual` : le parcours manuel, ou `null` : `{"mode": "mer", "passages": [[lat, lon], …]}`, les passages dans l'ordre depuis le
   départ. La carte calcule la route par la mer de passage en passage, sans couper la terre : un passage se pose en mer, à 2 NM au
   moins de la côte quand c'est possible. Pour un canal (`"ligne droite"`), les passages suivent le canal et sont joints en ligne
-  droite.
+  droite. Facultatif, `"routingVia": [[lat, lon], …]` : ceux de ses passages, recopiés à l'identique, par lesquels le routage
+  doit passer (onglet « Routage », « Passages imposés ») ; un point qui n'est pas l'un des passages est ignoré.
 
 ### `points`, les points de vigilance
 
@@ -211,7 +212,7 @@ Pour une IA qui pilote un navigateur.
 - Une étape : son panneau en onglets. « Étape » (titre, dates, notes, distances, retard au départ, de jour ou non) ; « Escales »
   (départ et arrivée : services, accès, profondeur, zone et candidats) ; « Parcours » (les points tournants de chaque route) ;
   « Vent » (les roses et le tableau sous voiles et au moteur, les réglages du bateau) ; « Routage » (les routes les plus rapides
-  de 150 départs passés, avec la polaire) ; « Marée et courants » (les courbes de marée, « Quand partir », les courants forts) ;
+  de 150 départs passés, avec la polaire, et par les passages imposés) ; « Marée et courants » (les courbes de marée, « Quand partir », les courants forts) ;
   « Vigilance » (les points, « Ajouter un point ») ; « Exporter » (GPX, KML, Windy).
 - Sous la carte, la frise : le voyage au calendrier, et un curseur qui place le bateau.
 - À droite de la carte, une barre de boutons montre ou cache chaque partie (routes, zones, points, courants, marégraphes…).
